@@ -7,7 +7,7 @@
 int
 main(int argc, char *argv[])
 {
-  int mem;
+  int mem = 0;
   char *valid = "T";
   while (valid != (char*) -1) {
     valid = sbrk(PGSIZE);
