@@ -1,6 +1,7 @@
 #include "types.h"
 #include "stat.h"
 #include "user.h"
+#include "fcntl.h"
 
 #define PGSIZE 4096  // 4K Page size
 
@@ -35,5 +36,11 @@ main(int argc, char *argv[])
   }
   printf(1, "Maximum Number of Processes: %d\n", processes);
 
+  // char *name = 0;
+  // while (1) {
+  //   open(name, O_CREATE);
+  //   name++;
+  //   printf(1, "Maximum Number of Files Per Directory: %d\n", name);
+  // }
   exit();
 }
