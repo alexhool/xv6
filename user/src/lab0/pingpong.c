@@ -2,20 +2,6 @@
 #include "stat.h"
 #include "user.h"
 
-// int
-// main(int argc, char *argv[])
-// {
-//   int pPid = getpid();
-//   int cPid = fork();
-//   if (cPid == 0) {
-//     printf(1, "child: received ping from %d\n", pPid);
-//     exit();
-//   }
-//   wait();
-//   printf(1, "parent: received pong from %d\n", cPid);
-//   exit();
-// }
-
 int
 main(int argc, char *argv[])
 {
