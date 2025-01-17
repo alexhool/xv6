@@ -5,7 +5,10 @@
 int
 main(int argc, char *argv[])
 {
-  // Student code goes here
-
+  if (fork() == 0) {
+    exec("echo", argv);
+    exit();
+  }
+  wait();
   exit();
 }
