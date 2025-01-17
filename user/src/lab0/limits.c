@@ -17,20 +17,20 @@ main(int argc, char *argv[])
   sbrk(-(mem-PGSIZE));
   printf(1, "Maximum Memory Size: 0x%x\n", mem);
   
-  int processes = 3;
-  int count = 0;
-  while (1) {
-    count = processes;
-    int pid = fork();
-    if (pid == 0) {
+  int processes = 3;    // Since the process limit, as defined by NPROC, is 64
+  int limit = 0;        // and my code can spawn 61 child processes, I added 3
+  while (1) {           // to represent the processes already running.
+    limit = processes;
+    int pid = fork();   // The loop recursively creates child processes until
+    if (pid == 0) {     // no more can be created and counts the number.
       processes++;
     } else if (pid > 0) {
       wait();
-      if (processes == count) {
+      if (processes == limit) {
         exit();
       }
     }
-    if (processes == count) {
+    if (processes == limit) {
       break;
     }
   }
