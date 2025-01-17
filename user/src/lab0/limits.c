@@ -15,5 +15,25 @@ main(int argc, char *argv[])
   }
   sbrk(-(mem-PGSIZE));
   printf(1, "Maximum Memory Size: 0x%x\n", mem);
+  
+  int processes = 3;
+  int count = 0;
+  while (1) {
+    count = processes;
+    int pid = fork();
+    if (pid == 0) {
+      processes++;
+    } else if (pid > 0) {
+      wait();
+      if (processes == count) {
+        exit();
+      }
+    }
+    if (processes == count) {
+      break;
+    }
+  }
+  printf(1, "Maximum Number of Processes: %d\n", processes);
+
   exit();
 }
