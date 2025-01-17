@@ -11,8 +11,9 @@ main(int argc, char *argv[])
   char *valid = "T";
   while (valid != (char*) -1) {
     valid = sbrk(PGSIZE);
-    mem++;
+    mem += PGSIZE;
   }
+  sbrk(-(mem-PGSIZE));
   printf(1, "Maximum Memory Size: 0x%x\n", mem);
   exit();
 }
