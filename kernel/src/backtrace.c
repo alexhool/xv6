@@ -11,9 +11,8 @@ backtrace()
   cprintf("Backtrace:\n");
   read_ebp(ebp);
   uint* bp = (uint*) ebp;
-  int count = 0;
 
-  while (*bp != 0xF00 && count < 9) {
+  while (*bp != 0xF00) {
     uint returnAddr = *(bp + 1);
 
     struct stab_info info;
@@ -31,6 +30,5 @@ backtrace()
     }
 
     bp = (uint*) *bp;
-    count++;
   }
 }
