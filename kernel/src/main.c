@@ -9,6 +9,7 @@
 #include "proc.h"
 #include "string.h"
 #include "stdio.h"
+#include "backtrace.h"
 
 static void startothers(void);
 static void mpmain(void)  __attribute__((noreturn));
@@ -55,6 +56,7 @@ mpenter(void)
 static void
 mpmain(void)
 {
+  backtrace();
   cprintf("cpu%d: starting %d\n", cpuid(), cpuid());
   idtinit();       // load idt register
   atomic_store(&mycpu()->started, 1); // tell startothers() we're up -- atomically
