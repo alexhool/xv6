@@ -11,6 +11,8 @@
 #include "stdio.h"
 #include "backtrace.h"
 
+unsigned long long mem;
+static void calcmem(void);
 static void startothers(void);
 static void mpmain(void)  __attribute__((noreturn));
 extern pde_t *kpgdir;
@@ -22,6 +24,7 @@ extern char end[]; // first address after kernel loaded from ELF file
 int
 main(void)
 {
+  calcmem();
   kinit1(end, P2V(4*1024*1024)); // phys page allocator
   kvmalloc(PHYSTOP); // kernel page table
   mpinit();        // detect other processors
@@ -42,6 +45,27 @@ main(void)
   mpmain();        // finish this processor's setup
 }
 
+typedef struct e820_record {
+  unsigned long long pa;
+  unsigned long long length;
+  uint type;
+  uint apic3;
+} record;
+
+static void
+calcmem(void)
+{
+  mem = 0;
+  uint total = *(uint*) 0x7E00;
+  record* records = (record*) 0x7E04;
+  
+  for (int i = 0; i < total; i++) {
+    if (records[i].type == 1) {
+      mem += records[i].length;
+    }
+  }
+}
+
 // Other CPUs jump here from entryother.S.
 static void
 mpenter(void)
@@ -57,6 +81,7 @@ static void
 mpmain(void)
 {
   backtrace();
+  cprintf("Total Memory: %d\n", mem);
   cprintf("cpu%d: starting %d\n", cpuid(), cpuid());
   idtinit();       // load idt register
   atomic_store(&mycpu()->started, 1); // tell startothers() we're up -- atomically
