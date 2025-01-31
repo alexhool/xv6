@@ -11,7 +11,7 @@
 #include "stdio.h"
 #include "backtrace.h"
 
-unsigned long long mem;
+uint phys_top;
 static void calcmem(void);
 static void startothers(void);
 static void mpmain(void)  __attribute__((noreturn));
@@ -26,7 +26,7 @@ main(void)
 {
   calcmem();
   kinit1(end, P2V(4*1024*1024)); // phys page allocator
-  kvmalloc(PHYSTOP); // kernel page table
+  kvmalloc(phys_top); // kernel page table
   mpinit();        // detect other processors
   lapicinit();     // interrupt controller
   seginit();       // segment descriptors
@@ -40,7 +40,7 @@ main(void)
   fileinit();      // file table
   ideinit();       // disk 
   startothers();   // start other processors
-  kinit2(P2V(4*1024*1024), P2V(PHYSTOP), PHYSTOP); // must come after startothers()
+  kinit2(P2V(4*1024*1024), P2V(phys_top), phys_top); // must come after startothers()
   userinit();      // first user process
   mpmain();        // finish this processor's setup
 }
@@ -55,15 +55,16 @@ typedef struct e820_record {
 static void
 calcmem(void)
 {
-  mem = 0;
   uint total = *(uint*) 0x7E00;
   record* records = (record*) 0x7E04;
   
+  phys_top = 0x100000;
   for (int i = 0; i < total; i++) {
-    if (records[i].type == 1) {
-      mem += records[i].length;
+    if (records[i].type == 1 && records[i].pa > 0x000FFFFF) {
+      phys_top += records[i].length;
     }
   }
+  phys_top = phys_top < PHYSTOP ? PHYSTOP : phys_top;
 }
 
 // Other CPUs jump here from entryother.S.
@@ -81,7 +82,7 @@ static void
 mpmain(void)
 {
   backtrace();
-  cprintf("Total Memory: %d\n", mem);
+  // cprintf("PHYSTOP: 0x%x\n", phys_top);
   cprintf("cpu%d: starting %d\n", cpuid(), cpuid());
   idtinit();       // load idt register
   atomic_store(&mycpu()->started, 1); // tell startothers() we're up -- atomically
