@@ -7,6 +7,7 @@
 #include "proc.h"
 #include "traps.h"
 #include "spinlock.h"
+#include "lab2_ag.h"
 
 // Interrupt descriptor table (shared by all CPUs).
 struct gatedesc idt[256];
@@ -43,6 +44,14 @@ trap(struct trapframe *tf)
     syscall();
     if(myproc()->killed)
       exit();
+    return;
+  }
+
+  if(tf->trapno == T_PGFLT){
+    // if(rcr2() >= myproc()->sz)
+    //   panic("cowuvm: invalid address");
+    lab2_report_pagefault(tf);
+    cowuvm(myproc()->pgdir, rcr2());
     return;
   }
 
