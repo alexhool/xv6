@@ -6,10 +6,16 @@
 #include "mmu.h"
 #include "proc.h"
 #include "elf.h"
+#include "spinlock.h"
 #include "lab2_ag.h"
 
 extern char data[];  // defined by kernel.ld
 pde_t *kpgdir;  // for use in scheduler()
+
+static struct {
+  struct spinlock lock;
+  int count[PHYSTOP/PGSIZE];
+} ref;
 
 // Set up CPU's kernel segment descriptors.
 // Run once on entry on each CPU.
@@ -17,7 +23,7 @@ void
 seginit(void)
 {
   struct cpu *c;
-
+  initlock(&ref.lock, "ref");
   // Map "logical" addresses to virtual addresses using identity map.
   // Cannot share a CODE descriptor for both kernel and user
   // because it would have to have DPL_USR, but the CPU forbids
@@ -281,7 +287,15 @@ deallocuvm(pde_t *pgdir, uint oldsz, uint newsz)
       if(pa == 0)
         panic("kfree");
       char *v = P2V(pa);
-      kfree(v);
+      if (*pte & PTE_COW) {
+        acquire(&ref.lock);
+        if (--ref.count[pa/PGSIZE] == 0) {
+          kfree(v);
+        }
+        release(&ref.lock);
+      } else {
+        kfree(v);
+      }
       *pte = 0;
     }
   }
@@ -328,30 +342,62 @@ copyuvm(pde_t *pgdir, uint sz)
   pde_t *d;
   pte_t *pte;
   uint pa, i, flags;
-  // char *mem;
 
   if((d = setupkvm()) == 0)
     return 0;
+  acquire(&ref.lock);
   for(i = 0; i < sz; i += PGSIZE){
     if((pte = walkpgdir(pgdir, (void *) i, 0)) == 0)
       panic("copyuvm: pte should exist");
     if(!(*pte & PTE_P))
       panic("copyuvm: page not present");
     pa = PTE_ADDR(*pte);
-    flags = PTE_FLAGS(*pte) & ~PTE_W | PTE_COW;
-    *pte = pa | flags;
-    // if((mem = kalloc()) == 0)
-    //   goto bad;
-    // lab2_pgcopy(mem, (char*)P2V(pa), i);
+    flags = (PTE_FLAGS(*pte) & ~PTE_W) | PTE_COW;
     if(mappages(d, (void*)i, PGSIZE, pa, flags) < 0) {
-      // kfree(mem);
-      goto bad;
+      freevm(d);
+      release(&ref.lock);
+      return 0;
     }
+    *pte = pa | flags;
+    ref.count[pa/PGSIZE]++;
+    invlpg((void*)i);
   }
+  release(&ref.lock);
   return d;
+}
 
-bad:
-  freevm(d);
+int
+cowuvm(pde_t *pgdir, uint va)
+{
+  pte_t *pte;
+  uint pa, flags;
+  char *mem;
+
+  va = PGROUNDDOWN(va);
+  acquire(&ref.lock);
+  if((pte = walkpgdir(pgdir, (void *) va, 0)) == 0)
+    panic("cowuvm: pte should exist");
+  if(!(*pte & PTE_P))
+    panic("cowuvm: page not present");
+  if(!(*pte & PTE_COW)) {
+    release(&ref.lock);
+    return -2;
+  }
+  pa = PTE_ADDR(*pte);
+  flags = (PTE_FLAGS(*pte) | PTE_W) & ~PTE_COW;
+  if (ref.count[pa/PGSIZE] == 0) {
+    *pte = pa | flags;
+  } else {
+    if((mem = kalloc()) == 0) {
+      release(&ref.lock);
+      return -1;
+    }
+    lab2_pgcopy(mem, (char*)P2V(pa), va);
+    *pte = V2P(mem) | flags;
+    ref.count[pa/PGSIZE]--;
+  }
+  invlpg((void*)va);
+  release(&ref.lock);
   return 0;
 }
 
