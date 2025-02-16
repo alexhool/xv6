@@ -289,8 +289,10 @@ deallocuvm(pde_t *pgdir, uint oldsz, uint newsz)
       char *v = P2V(pa);
       if (*pte & PTE_COW) {
         acquire(&ref.lock);
-        if (--ref.count[pa/PGSIZE] == 0) {
+        if (ref.count[pa/PGSIZE] == 0) {
           kfree(v);
+        } else {
+          ref.count[pa/PGSIZE]--;
         }
         release(&ref.lock);
       } else {
