@@ -352,7 +352,8 @@ copyuvm(pde_t *pgdir, uint sz)
     if(!(*pte & PTE_P))
       panic("copyuvm: page not present");
     pa = PTE_ADDR(*pte);
-    flags = (PTE_FLAGS(*pte) & ~PTE_W) | PTE_COW;
+    flags = *pte & PTE_W ? (PTE_FLAGS(*pte) & ~PTE_W) | PTE_COW : PTE_FLAGS(*pte);
+    // cprintf("share: va=%x pa=%x flags before=%x flags after=%x\n", i, pa, PTE_FLAGS(*pte), flags);
     if(mappages(d, (void*)i, PGSIZE, pa, flags) < 0) {
       freevm(d);
       release(&ref.lock);
@@ -385,6 +386,7 @@ cowuvm(pde_t *pgdir, uint va)
   }
   pa = PTE_ADDR(*pte);
   flags = (PTE_FLAGS(*pte) | PTE_W) & ~PTE_COW;
+  // cprintf("cowuvm: va=%x pa=%x flags before=%x flags after=%x ref=%d\n", va, pa, PTE_FLAGS(*pte), flags, ref.count[pa/PGSIZE]);
   if (ref.count[pa/PGSIZE] == 0) {
     *pte = pa | flags;
   } else {

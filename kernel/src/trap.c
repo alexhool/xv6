@@ -48,10 +48,8 @@ trap(struct trapframe *tf)
   }
 
   if(tf->trapno == T_PGFLT){
-    // if(rcr2() >= myproc()->sz)
-    //   panic("cowuvm: invalid address");
     lab2_report_pagefault(tf);
-    if (cowuvm(myproc()->pgdir, rcr2()) < 0)
+    if(cowuvm(myproc()->pgdir, rcr2()) < 0)
       myproc()->killed = 1;
     return;
   }
