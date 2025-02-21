@@ -12,6 +12,8 @@
 extern char data[];  // defined by kernel.ld
 pde_t *kpgdir;  // for use in scheduler()
 
+char* zeropage; // va for zeropage
+
 static struct {
   struct spinlock lock;
   int count[PHYSTOP/PGSIZE];
@@ -154,6 +156,11 @@ kvmalloc(void)
 {
   kpgdir = setupkvm();
   switchkvm();
+
+  if((zeropage = kalloc()) == 0)
+    panic("kvmalloc: unable to allocate the zeropage gg");
+  memset(zeropage, 0, PGSIZE);
+  cprintf("kinit2: zero page VA: %p PA: %p\n", zeropage, V2P(zeropage));
 }
 
 // Switch h/w page table register to the kernel-only page table,
@@ -235,7 +242,7 @@ loaduvm(pde_t *pgdir, char *addr, struct inode *ip, uint offset, uint sz)
 // Allocate page tables and physical memory to grow process from oldsz to
 // newsz, which need not be page aligned.  Returns new size or 0 on error.
 int
-allocuvm(pde_t *pgdir, uint oldsz, uint newsz)
+allocuvm_old(pde_t *pgdir, uint oldsz, uint newsz)
 {
   char *mem;
   uint a;
@@ -258,6 +265,47 @@ allocuvm(pde_t *pgdir, uint oldsz, uint newsz)
       cprintf("allocuvm out of memory (2)\n");
       deallocuvm(pgdir, newsz, oldsz);
       kfree(mem);
+      return 0;
+    }
+  }
+  return newsz;
+}
+
+int
+allocuvm_eager(pde_t *pgdir, uint oldsz, uint newsz) {
+  char *mem;
+  for (uint a = PGROUNDUP(oldsz); a < newsz; a += PGSIZE) {
+    if (a == 0x1000) {
+      allocuvm_lazy(pgdir, a, a + PGSIZE);
+      continue;
+    }
+    mem = kalloc();
+    if (mem == 0) {
+      cprintf("allocuvm out of memory\n");
+      deallocuvm(pgdir, newsz, oldsz);
+      return 0;
+    }
+    lab2_pgzero(mem, a);
+
+    // cprintf("eager allocation: mapping va: 0x%x pa: 0x%x to mem va: 0x%x pa:  0x%x\n", a, V2P(a), V2P(mem));
+
+    if (mappages(pgdir, (char*)a, PGSIZE, V2P(mem), PTE_P | PTE_W | PTE_U) < 0) {
+      cprintf("allocuvm out of memory (2)\n");
+      deallocuvm(pgdir, newsz, oldsz);
+      kfree(mem);
+      return 0;
+    }
+  }
+  return newsz;
+}
+
+int
+allocuvm_lazy(pde_t *pgdir, uint oldsz, uint newsz) {
+  for (uint a = PGROUNDUP(oldsz); a < newsz; a += PGSIZE) {
+    // cprintf("lazy allocation: mapping va: 0x%x to zeropage va: 0x%x, pa:  0x%x\n", a, zeropage, V2P(zeropage));
+    if (mappages(pgdir, (char*)a, PGSIZE, V2P(zeropage), PTE_P | PTE_U | PTE_COW) < 0) {
+      cprintf("allocuvm out of memory\n");
+      deallocuvm(pgdir, newsz, oldsz);
       return 0;
     }
   }
@@ -350,7 +398,7 @@ copyuvm(pde_t *pgdir, uint sz)
   acquire(&ref.lock);
   for(i = 0; i < sz; i += PGSIZE){
     if((pte = walkpgdir(pgdir, (void *) i, 0)) == 0)
-      panic("copyuvm: pte should exist");
+      panic("copyuvm: pte doesn't exist");
     if(!(*pte & PTE_P))
       panic("copyuvm: page not present");
     pa = PTE_ADDR(*pte);
@@ -379,17 +427,19 @@ cowuvm(pde_t *pgdir, uint va)
   va = PGROUNDDOWN(va);
   acquire(&ref.lock);
   if((pte = walkpgdir(pgdir, (void *) va, 0)) == 0)
-    panic("cowuvm: pte should exist");
+    panic("cowuvm: pte doesn't exist");
+    // return -x instead?
   if(!(*pte & PTE_P))
     panic("cowuvm: page not present");
+    // return -x instead?
   if(!(*pte & PTE_COW)) {
     release(&ref.lock);
     return -2;
   }
   pa = PTE_ADDR(*pte);
-  flags = (PTE_FLAGS(*pte) | PTE_W) & ~PTE_COW;
+  flags = (PTE_FLAGS(*pte) | PTE_W) & ~PTE_COW; // zeropage pte flags: PTE_P | PTE_U | PTE_COW
   // cprintf("cowuvm: va=%x pa=%x flags before=%x flags after=%x ref=%d\n", va, pa, PTE_FLAGS(*pte), flags, ref.count[pa/PGSIZE]);
-  if (ref.count[pa/PGSIZE] == 0) {
+  if (ref.count[pa/PGSIZE] == 0 && pa != V2P(zeropage)) {
     *pte = pa | flags;
   } else {
     if((mem = kalloc()) == 0) {
@@ -398,7 +448,8 @@ cowuvm(pde_t *pgdir, uint va)
     }
     lab2_pgcopy(mem, (char*)P2V(pa), va);
     *pte = V2P(mem) | flags;
-    ref.count[pa/PGSIZE]--;
+    if (pa != V2P(zeropage))
+      ref.count[pa/PGSIZE]--;
   }
   invlpg((void*)va);
   release(&ref.lock);
