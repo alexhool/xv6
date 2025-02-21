@@ -273,6 +273,11 @@ allocuvm_old(pde_t *pgdir, uint oldsz, uint newsz)
 
 int
 allocuvm_eager(pde_t *pgdir, uint oldsz, uint newsz) {
+  if(newsz >= KERNBASE)
+    return 0;
+  if(newsz < oldsz)
+    return oldsz;
+
   char *mem;
   for (uint a = PGROUNDUP(oldsz); a < newsz; a += PGSIZE) {
     if (a == 0x1000) {
@@ -281,7 +286,7 @@ allocuvm_eager(pde_t *pgdir, uint oldsz, uint newsz) {
     }
     mem = kalloc();
     if (mem == 0) {
-      cprintf("allocuvm out of memory\n");
+      cprintf("eager allocuvm out of memory\n");
       deallocuvm(pgdir, newsz, oldsz);
       return 0;
     }
@@ -289,8 +294,8 @@ allocuvm_eager(pde_t *pgdir, uint oldsz, uint newsz) {
 
     // cprintf("eager allocation: mapping va: 0x%x pa: 0x%x to mem va: 0x%x pa:  0x%x\n", a, V2P(a), V2P(mem));
 
-    if (mappages(pgdir, (char*)a, PGSIZE, V2P(mem), PTE_P | PTE_W | PTE_U) < 0) {
-      cprintf("allocuvm out of memory (2)\n");
+    if (mappages(pgdir, (char*)a, PGSIZE, V2P(mem), PTE_W | PTE_U) < 0) {
+      cprintf("eager allocuvm out of memory (2)\n");
       deallocuvm(pgdir, newsz, oldsz);
       kfree(mem);
       return 0;
@@ -301,10 +306,15 @@ allocuvm_eager(pde_t *pgdir, uint oldsz, uint newsz) {
 
 int
 allocuvm_lazy(pde_t *pgdir, uint oldsz, uint newsz) {
+  if(newsz >= KERNBASE)
+    return 0;
+  if(newsz < oldsz)
+    return oldsz;
+
   for (uint a = PGROUNDUP(oldsz); a < newsz; a += PGSIZE) {
     // cprintf("lazy allocation: mapping va: 0x%x to zeropage va: 0x%x, pa:  0x%x\n", a, zeropage, V2P(zeropage));
-    if (mappages(pgdir, (char*)a, PGSIZE, V2P(zeropage), PTE_P | PTE_U | PTE_COW) < 0) {
-      cprintf("allocuvm out of memory\n");
+    if (mappages(pgdir, (char*)a, PGSIZE, V2P(zeropage), PTE_U | PTE_COW) < 0) {
+      cprintf("lazy allocuvm out of memory\n");
       deallocuvm(pgdir, newsz, oldsz);
       return 0;
     }
