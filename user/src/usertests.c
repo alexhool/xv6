@@ -1779,9 +1779,9 @@ main(int argc, char *argv[])
   exitiputtest();
   iputtest();
 
-  // mem();
+  // mem(); // supposed to fail
   pipe1();
-  // preempt();
+  // preempt(); // supposed to fail
   exitwait();
 
   rmdot();

@@ -50,11 +50,11 @@ exec(char *path, char **argv)
       goto bad;
     if(ph.vaddr + ph.memsz < ph.vaddr)
       goto bad;
-    if((sz = allocuvm_eager(pgdir, sz, ph.vaddr + ph.memsz)) == 0)
+    if((sz = allocuvm_eager(pgdir, sz, ph.vaddr + ph.memsz, 1)) == 0) // allocates two pages
       goto bad;
     if(ph.vaddr % PGSIZE != 0)
       goto bad;
-    if(loaduvm(pgdir, (char*)ph.vaddr, ip, ph.off, ph.filesz) < 0)
+    if(loaduvm(pgdir, (char*)ph.vaddr, ip, ph.off, ph.filesz) < 0) // writes to guard page (zeropage)?
       goto bad;
   }
   iunlockput(ip);
@@ -64,7 +64,7 @@ exec(char *path, char **argv)
   // Allocate two pages at the next page boundary.
   // Make the first inaccessible.  Use the second as the user stack.
   sz = PGROUNDUP(sz);
-  if((sz = allocuvm_eager(pgdir, sz, sz + 2*PGSIZE)) == 0)
+  if((sz = allocuvm_eager(pgdir, sz, sz + 2*PGSIZE, 0)) == 0)
     goto bad;
   clearpteu(pgdir, (char*)(sz - 2*PGSIZE));
   sp = sz;

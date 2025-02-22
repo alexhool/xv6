@@ -49,8 +49,37 @@ trap(struct trapframe *tf)
 
   if(tf->trapno == T_PGFLT){
     lab2_report_pagefault(tf);
-    if(cowuvm(myproc()->pgdir, rcr2()) < 0)
+    if (tf->err & 0x4 && rcr2() >= KERNBASE) {
       myproc()->killed = 1;
+    }
+    switch(tf->err){
+    case 0x0:
+      panic("kernel read non-present");
+      break;
+    case 0x1:
+      panic("kernel read present");
+      break;
+    case 0x2:
+      panic("kernel write non-present");
+      break;
+    case 0x3:
+      if(cowuvm(myproc()->pgdir, rcr2()) < 0)
+        panic("kernel write present (cow)");
+      break;
+    case 0x4:
+      myproc()->killed = 1;
+      break;
+    case 0x5:
+      myproc()->killed = 1;
+      break;
+    case 0x6:
+      myproc()->killed = 1;
+      break;
+    case 0x7:
+      if(cowuvm(myproc()->pgdir, rcr2()) < 0)
+        myproc()->killed = 1;
+      break;
+    }
     return;
   }
 

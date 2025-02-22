@@ -242,45 +242,16 @@ loaduvm(pde_t *pgdir, char *addr, struct inode *ip, uint offset, uint sz)
 // Allocate page tables and physical memory to grow process from oldsz to
 // newsz, which need not be page aligned.  Returns new size or 0 on error.
 int
-allocuvm_old(pde_t *pgdir, uint oldsz, uint newsz)
-{
-  char *mem;
-  uint a;
-
+allocuvm_eager(pde_t *pgdir, uint oldsz, uint newsz, int progmem) {
   if(newsz >= KERNBASE)
     return 0;
   if(newsz < oldsz)
     return oldsz;
-
-  a = PGROUNDUP(oldsz);
-  for(; a < newsz; a += PGSIZE){
-    mem = kalloc();
-    if(mem == 0){
-      cprintf("allocuvm out of memory\n");
-      deallocuvm(pgdir, newsz, oldsz);
-      return 0;
-    }
-    lab2_pgzero(mem, a);
-    if(mappages(pgdir, (char*)a, PGSIZE, V2P(mem), PTE_W|PTE_U) < 0){
-      cprintf("allocuvm out of memory (2)\n");
-      deallocuvm(pgdir, newsz, oldsz);
-      kfree(mem);
-      return 0;
-    }
-  }
-  return newsz;
-}
-
-int
-allocuvm_eager(pde_t *pgdir, uint oldsz, uint newsz) {
-  if(newsz >= KERNBASE)
-    return 0;
-  if(newsz < oldsz)
-    return oldsz;
-
+  // cprintf("eager_allocuvm oldsz: 0x%x, newsz: 0x%x\n", PGROUNDUP(oldsz), PGROUNDUP(newsz));
   char *mem;
   for (uint a = PGROUNDUP(oldsz); a < newsz; a += PGSIZE) {
-    if (a == 0x1000) { //guard page
+    if (progmem != 1 && a == 0x1000) { // prevent zeropage write && guard page
+      // cprintf("-------guard-------zpg: 0x%x, *zpg: 0x%x 0x%x 0x%x 0x%x\n", zeropage, *zeropage, *(zeropage+1), *(zeropage+2), *(zeropage+3));
       allocuvm_lazy(pgdir, a, a + PGSIZE);
       continue;
     }
@@ -299,7 +270,6 @@ allocuvm_eager(pde_t *pgdir, uint oldsz, uint newsz) {
       return 0;
     }
   }
-  // cprintf("eager_allocuvm success\n");
   return newsz;
 }
 
@@ -309,7 +279,6 @@ allocuvm_lazy(pde_t *pgdir, uint oldsz, uint newsz) {
     return 0;
   if(newsz < oldsz)
     return oldsz;
-
   // cprintf("allocuvm_lazy: Allocating from 0x%x to 0x%x\n", oldsz, newsz);
   // cprintf("allocuvm_lazy: zeropage pa=0x%x\n", V2P(zeropage));
   for (uint a = PGROUNDUP(oldsz); a < newsz; a += PGSIZE) {
@@ -437,16 +406,20 @@ cowuvm(pde_t *pgdir, uint va)
   pte_t *pte;
   uint pa, flags;
   char *mem;
-
+  // cprintf("--------------zpg: 0x%x, *zpg: 0x%x 0x%x 0x%x 0x%x\n", zeropage, *zeropage, *(zeropage+1), *(zeropage+2), *(zeropage+3));
   va = PGROUNDDOWN(va);
   acquire(&ref.lock);
-  if((pte = walkpgdir(pgdir, (void *) va, 0)) == 0)
-    panic("cowuvm: pte doesn't exist");
-  if(!(*pte & PTE_P))
-    panic("cowuvm: page not present");
+  if((pte = walkpgdir(pgdir, (void *) va, 0)) == 0) {
+    release(&ref.lock);
+    return -1;
+  }
+  if(!(*pte & PTE_P)) {
+    release(&ref.lock);
+    return -1;
+  }
   if(!(*pte & PTE_COW)) {
     release(&ref.lock);
-    return -2;
+    return -1;
   }
   pa = PTE_ADDR(*pte);
   flags = (PTE_FLAGS(*pte) | PTE_W) & ~PTE_COW;
@@ -456,12 +429,15 @@ cowuvm(pde_t *pgdir, uint va)
   } else {
     if((mem = kalloc()) == 0) {
       release(&ref.lock);
-      return -1;
+      return -2;
     }
-    lab2_pgcopy(mem, (char*)P2V(pa), va); // todo: no copy for zeropage
-    *pte = V2P(mem) | flags;
-    if (pa != V2P(zeropage))
+    if(pa != V2P(zeropage)) {
+      lab2_pgcopy(mem, (char*)P2V(pa), va);
       ref.count[pa/PGSIZE]--;
+    } else {
+      lab2_pgzero(mem, va);
+    }
+    *pte = V2P(mem) | flags;
   }
   invlpg((void*)va);
   release(&ref.lock);
