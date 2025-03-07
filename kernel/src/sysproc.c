@@ -14,6 +14,17 @@ sys_fork(void)
 }
 
 int
+sys_clone(void)
+{
+  char *stack;
+  int stack_size;
+
+  if(argint(1, &stack_size) < 0 || argptr(0, &stack, stack_size) < 0)
+    return -1;
+  return clone(stack, stack_size);
+}
+
+int
 sys_exit(void)
 {
   exit();
