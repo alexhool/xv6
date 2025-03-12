@@ -23,6 +23,8 @@ set(user_SOURCES
   # Common utility programs
   src/ls.c
   src/cat.c
+  src/echo.c
+  src/usertests.c
 
   # Benchmark
   src/benchmark/mmult.c
