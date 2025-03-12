@@ -1828,7 +1828,7 @@ main(int argc, char *argv[])
   // unlinkread();
   // dirfile();
   // iref();
-  // forktest();
+  forktest();
   // bigdir(); // slow
 
   // uio();
