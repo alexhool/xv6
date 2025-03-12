@@ -1750,12 +1750,17 @@ clonetest(void)
     exit();
   }
 
-  for(n=0; n<1; n++){
+  for(n=0; n<1000; n++){
     pid = clone(stack, 4096);
     if(pid < 0)
       break;
     if(pid == 0)
       exit();
+  }
+
+  if(n == 1000){
+    printf(1, "clone claimed to work 1000 times!\n");
+    exit();
   }
 
   for(; n > 0; n--){
@@ -1786,11 +1791,11 @@ main(int argc, char *argv[])
 {
   printf(1, "usertests starting\n");
 
-  // if(open("usertests.ran", 0) >= 0){
-  //   printf(1, "already ran user tests -- rebuild fs.img\n");
-  //   exit();
-  // }
-  // close(open("usertests.ran", O_CREATE));
+  if(open("usertests.ran", 0) >= 0){
+    printf(1, "already ran user tests -- rebuild fs.img\n");
+    exit();
+  }
+  close(open("usertests.ran", O_CREATE));
 
   // argptest();
   // createdelete();
@@ -1803,7 +1808,7 @@ main(int argc, char *argv[])
   // bigwrite();
   // bigargtest();
   // bsstest();
-  // sbrktest();
+  // sbrktest(); check locks
   // validatetest();
 
   // opentest();
@@ -1828,13 +1833,12 @@ main(int argc, char *argv[])
   // unlinkread();
   // dirfile();
   // iref();
-  forktest();
   // bigdir(); // slow
 
   // uio();
 
-  // exectest();
-
+  forktest();
+  exectest();
   clonetest();
 
   exit();

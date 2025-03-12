@@ -14,17 +14,6 @@ sys_fork(void)
 }
 
 int
-sys_clone(void)
-{
-  char *stack;
-  int stack_size;
-
-  if(argint(1, &stack_size) < 0 || argptr(0, &stack, stack_size) < 0)
-    return -1;
-  return clone(stack, stack_size);
-}
-
-int
 sys_exit(void)
 {
   exit();
@@ -99,4 +88,51 @@ sys_uptime(void)
   xticks = ticks;
   release(&tickslock);
   return xticks;
+}
+
+int
+sys_setscheduler(void)
+{
+  return -1;
+}
+
+int
+sys_waitinfo(void)
+{
+  return -1;
+}
+
+int
+sys_clone(void)
+{
+  char *stack;
+  int stack_size;
+
+  if(argint(1, &stack_size) < 0 || argptr(0, &stack, stack_size) < 0)
+    return -1;
+  return clone(stack, stack_size);
+}
+
+int
+sys_waitpid(void)
+{
+  return -1;
+}
+
+int
+sys_park(void)
+{
+  return -1;
+}
+
+int
+sys_setpark(void)
+{
+  return -1;
+}
+
+int
+sys_unpark(void)
+{
+  return -1;
 }
