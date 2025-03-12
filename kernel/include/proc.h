@@ -37,7 +37,7 @@ struct context {
 enum procstate { UNUSED, EMBRYO, SLEEPING, RUNNABLE, RUNNING, ZOMBIE };
 
 // Per-process state
-struct proc {
+struct proc { // track pointer parent proc for thread group update on fork (leader treated as global - 1 lock per thread group)
   uint sz;                     // Size of process memory (bytes)
   pde_t* pgdir;                // Page table
   char *kstack;                // Bottom of kernel stack for this process
@@ -51,6 +51,8 @@ struct proc {
   struct file *ofile[NOFILE];  // Open files
   struct inode *cwd;           // Current directory
   char name[16];               // Process name (debugging)
+  int thread;                  // If non-zero, is a thread
+  struct proc *owner;          // Thread group owner process
 };
 
 // Process memory is laid out contiguously, low addresses first:

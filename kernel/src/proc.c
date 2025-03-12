@@ -199,6 +199,8 @@ fork(void)
   np->sz = curproc->sz;
   np->parent = curproc;
   *np->tf = *curproc->tf;
+  np->owner = np;
+  np->thread = 0;
 
   // Clear %eax so that fork returns 0 in the child.
   np->tf->eax = 0;
@@ -224,7 +226,68 @@ fork(void)
 int
 clone(void *stack, int stack_size)
 {
-  return 0;
+  int i, pid;
+  uint ebp, *bp;
+  struct proc *np;
+  struct proc *curproc = myproc();
+  uint parent_bottom = curproc->tf->esp;
+  uint parent_size = PGROUNDUP(parent_bottom) - parent_bottom;
+  uint stack_top = (uint) stack + stack_size;
+  uint stack_bottom = stack_top - parent_size;
+  int stack_offset = stack_bottom - parent_bottom;
+
+  if (stack == 0 || stack_size < parent_size) {
+    return -1;
+  }
+
+  // Allocate process.
+  if ((np = allocproc()) == 0) {
+    return -1;
+  }
+
+  // Share process state from proc.
+  np->pgdir = curproc->pgdir;
+  np->sz = curproc->sz;
+  np->parent = curproc;
+  *np->tf = *curproc->tf;
+  np->owner = curproc->owner;
+  np->thread = 1;
+
+  // Setup stack stuff.
+  memmove((void*) stack_bottom, (void*) parent_bottom, parent_size);
+  ebp = curproc->tf->ebp;
+  // do {
+  //   bp = (uint*) (ebp + stack_offset);
+  //   ebp = *(uint*) ebp;
+  //   *bp = ebp + stack_offset;
+  // } while (*((uint*) bp + 1) != 0xFFFFFFFF); // idk if frame 1 saved_ebp should be updated
+  while (*((uint*) ebp + 1) != 0xFFFFFFFF) {
+    bp = (uint*) (ebp + stack_offset);
+    ebp = *(uint*) ebp;
+    *bp = ebp + stack_offset;
+  }
+  np->tf->esp = stack_bottom;
+  np->tf->ebp = curproc->tf->ebp + stack_offset;
+
+  // Clear %eax so that fork returns 0 in the child.
+  np->tf->eax = 0;
+
+  for(i = 0; i < NOFILE; i++)
+    if(curproc->ofile[i])
+      np->ofile[i] = curproc->ofile[i];
+  np->cwd = curproc->cwd;
+
+  safestrcpy(np->name, curproc->name, sizeof(curproc->name));
+
+  pid = np->pid;
+
+  acquire(&ptable.lock);
+
+  np->state = RUNNABLE;
+
+  release(&ptable.lock);
+
+  return pid;
 }
 
 // Exit the current process.  Does not return.
