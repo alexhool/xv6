@@ -6,6 +6,7 @@
 #include "mmu.h"
 #include "proc.h"
 #include "spinlock.h"
+#include "sched.h"
 
 struct {
   struct spinlock lock;
@@ -280,9 +281,11 @@ clone(void *stack, int stack_size)
   // Clear %eax so that fork returns 0 in the child.
   np->tf->eax = 0;
 
-  for(i = 0; i < NOFILE; i++)
-    if(curproc->ofile[i])
+  for (i = 0; i < NOFILE; i++) {
+    if (curproc->ofile[i]) {
       np->ofile[i] = curproc->ofile[i];
+    }
+  }
   np->cwd = curproc->cwd;
 
   safestrcpy(np->name, curproc->name, sizeof(curproc->name));
@@ -393,6 +396,12 @@ wait(void)
 }
 
 //PAGEBREAK: 42
+int
+setscheduler(int pid, int policy, int priority)
+{
+  return -1;
+}
+
 // Per-CPU process scheduler.
 // Each CPU calls scheduler() after setting itself up.
 // Scheduler never returns.  It loops, doing:

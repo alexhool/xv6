@@ -93,7 +93,12 @@ sys_uptime(void)
 int
 sys_setscheduler(void)
 {
-  return -1;
+  int pid, policy, priority;
+
+  if (argint(0, &pid) < 0 || argint(1, &policy) < 0 || argint(2, &priority) < 0) {
+    return -1;
+  }
+  return setscheduler(pid, policy, priority);
 }
 
 int
@@ -108,8 +113,9 @@ sys_clone(void)
   char *stack;
   int stack_size;
 
-  if(argint(1, &stack_size) < 0 || argptr(0, &stack, stack_size) < 0)
+  if (argint(1, &stack_size) < 0 || argptr(0, &stack, stack_size) < 0) {
     return -1;
+  }
   return clone(stack, stack_size);
 }
 

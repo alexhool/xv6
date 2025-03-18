@@ -7,7 +7,7 @@
 #define SCHED_RR 1
 #define SCHED_OTHER 2
 
-struct schedinfo 
+struct schedinfo
 {
   uint creation_time;  // time when the process was created
   uint exit_time;      // time when the process exited
@@ -18,4 +18,3 @@ struct schedinfo
 };
 
 #endif
-

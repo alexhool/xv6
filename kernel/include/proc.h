@@ -53,6 +53,8 @@ struct proc { // track pointer parent proc for thread group update on fork (lead
   char name[16];               // Process name (debugging)
   int thread;                  // If non-zero, is a thread
   struct proc *owner;          // Thread group owner process
+  int policy;                  // Scheduling policy
+  int priority;                // Process priority
 };
 
 // Process memory is laid out contiguously, low addresses first:
