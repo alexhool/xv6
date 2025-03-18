@@ -89,6 +89,8 @@ allocproc(void)
 found:
   p->state = EMBRYO;
   p->pid = nextpid++;
+  p->policy = SCHED_RR;
+  p->priority = 0;
 
   release(&ptable.lock);
 
@@ -210,6 +212,7 @@ fork(void)
   np->owner = np;
   np->thread = 0;
   *np->tf = *curproc->tf;
+  // cprintf("[fork] policy: %d, priority: %d\n", np->policy, np->priority);
 
   // Clear %eax so that fork returns 0 in the child.
   np->tf->eax = 0;
@@ -261,6 +264,7 @@ clone(void *stack, int stack_size)
   np->owner = curproc->owner;
   np->thread = 1;
   *np->tf = *curproc->tf;
+  // cprintf("[clone] policy: %d, priority: %d\n", np->policy, np->priority);
 
   // Setup stack stuff.
   memmove((void*) stack_bottom, (void*) parent_bottom, parent_size);
@@ -399,7 +403,31 @@ wait(void)
 int
 setscheduler(int pid, int policy, int priority)
 {
-  return -1;
+  struct proc *p;
+  struct proc *curproc = myproc();
+  int validpid = 0;
+
+  if (pid < 1 || (policy != SCHED_FIFO && policy != SCHED_RR && policy != SCHED_OTHER) || priority < 0) {
+    return -1;
+  }
+
+  acquire(&ptable.lock);
+  for (p = ptable.proc; p < &ptable.proc[NPROC]; p++) {
+    if (p->pid == pid && (p == curproc || p->parent == curproc)) {
+      p->policy = policy;
+      p->priority = priority;
+      validpid = 1;
+      // cprintf("[setsched] policy: %d, priority: %d\n", p->policy, p->priority);
+      break;
+    }
+  }
+  release(&ptable.lock);
+
+  if (!validpid) {
+    return -1;
+  }
+
+  return 0;
 }
 
 // Per-CPU process scheduler.

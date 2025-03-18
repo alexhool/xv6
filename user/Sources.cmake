@@ -24,6 +24,7 @@ set(user_SOURCES
   src/ls.c
   src/cat.c
   src/echo.c
+  src/schedtests.c
   src/usertests.c
 
   # Benchmark

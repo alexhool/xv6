@@ -7,6 +7,7 @@
 #include "proc.h"
 #include "defs.h"
 #include "elf.h"
+#include "sched.h"
 
 int
 exec(char *path, char **argv)
@@ -102,6 +103,9 @@ exec(char *path, char **argv)
   curproc->thread = 0;
   curproc->tf->eip = elf.entry;  // main
   curproc->tf->esp = sp;
+  curproc->policy = SCHED_RR;
+  curproc->priority = 0;
+  // cprintf("[exec] policy: %d, priority: %d\n", curproc->policy, curproc->priority);
   switchuvm(curproc);
   freevm(oldpgdir);
   return 0;
