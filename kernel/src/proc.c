@@ -39,10 +39,10 @@ struct cpu*
 mycpu(void)
 {
   int apicid, i;
-  
+
   if(readeflags()&FL_IF)
     panic("mycpu called with interrupts enabled\n");
-  
+
   apicid = lapicid();
   // APIC IDs are not guaranteed to be contiguous. Maybe we should have
   // a reverse map, or reserve a register to store &cpus[i].
@@ -361,7 +361,7 @@ wait(void)
   struct proc *p;
   int havekids, pid;
   struct proc *curproc = myproc();
-  
+
   acquire(&ptable.lock);
   for(;;){
     // Scan through table looking for exited children.
@@ -440,28 +440,70 @@ setscheduler(int pid, int policy, int priority)
 void
 scheduler(void)
 {
-  struct proc *p;
+  struct proc *p, *topproc, *toprr;
   struct cpu *c = mycpu();
+  static struct proc *prevrr = 0;
   c->proc = 0;
-  
+
   for(;;){
     // Enable interrupts on this processor.
     sti();
 
     // Loop over process table looking for process to run.
+    topproc = 0;
+    toprr = 0;
     acquire(&ptable.lock);
-    for(p = ptable.proc; p < &ptable.proc[NPROC]; p++){
-      if(p->state != RUNNABLE)
+    // SCHED_FIFO
+    for (p = ptable.proc; p < &ptable.proc[NPROC]; p++) {
+      if (p->state != RUNNABLE || p->policy != SCHED_FIFO) {
         continue;
+      }
+      if (topproc == 0 || p->priority > topproc->priority) {
+        topproc = p;
+      }
+    }
 
+    // SCHED_RR
+    if (!topproc) {
+      p = prevrr ? prevrr + 1 : ptable.proc;
+      for (int i = 0; i < NPROC; i++) {
+        if (p >= &ptable.proc[NPROC]) {
+          p = ptable.proc;
+        }
+        if (p->state == RUNNABLE && p->policy == SCHED_RR) {
+          if (toprr == 0 || p->priority > toprr->priority) {
+            toprr = p;
+          }
+        }
+        p++;
+      }
+      if (toprr) {
+        topproc = toprr;
+        prevrr = toprr;
+      }
+    }
+
+    // SCHED_OTHER
+    if (!topproc) {
+      for (p = ptable.proc; p < &ptable.proc[NPROC]; p++) {
+        if (p->state != RUNNABLE || p->policy != SCHED_OTHER) {
+          continue;
+        }
+        if (topproc == 0 || p->priority > topproc->priority) {
+          topproc = p;
+        }
+      }
+    }
+
+    if (topproc) {
       // Switch to chosen process.  It is the process's job
       // to release ptable.lock and then reacquire it
       // before jumping back to us.
-      c->proc = p;
-      switchuvm(p);
-      p->state = RUNNING;
+      c->proc = topproc;
+      switchuvm(topproc);
+      topproc->state = RUNNING;
 
-      swtch(&(c->scheduler), p->context);
+      swtch(&(c->scheduler), topproc->context);
       switchkvm();
 
       // Process is done running for now.
@@ -469,7 +511,6 @@ scheduler(void)
       c->proc = 0;
     }
     release(&ptable.lock);
-
   }
 }
 
@@ -536,7 +577,7 @@ void
 sleep(void *chan, struct spinlock *lk)
 {
   struct proc *p = myproc();
-  
+
   if(p == 0)
     panic("sleep");
 
