@@ -74,8 +74,7 @@ void spawn_tasks(char **args, int sched)
 		exit();
 	}
 	if (pid == 0) {
-		// TODO: uncomment these lines once setscheduler is implemented
-		// setscheduler(getpid(), sched, 0);
+		setscheduler(getpid(), sched, 0);
 		exec(args[0], args);
 		exit();
 	}
@@ -85,8 +84,7 @@ void benchmark(int scheduler)
 {
 	// make the workload spawner high-priority
 
-	// TODO: uncomment these lines once setscheduler is implemented
-	// setscheduler(getpid(), scheduler, 42);
+	setscheduler(getpid(), scheduler, 42);
 
 	for (int t = 0; t < NTASKS; t++) {
 		// sequentially schedule tasks

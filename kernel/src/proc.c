@@ -19,6 +19,7 @@ int nextpid = 1;
 extern void forkret(void);
 extern void trapret(void);
 
+static void checkpreempt(struct proc *p);
 static void wakeup1(void *chan);
 
 void
@@ -91,6 +92,7 @@ found:
   p->pid = nextpid++;
   p->policy = SCHED_RR;
   p->priority = 0;
+  p->preempt = 0;
 
   release(&ptable.lock);
 
@@ -212,7 +214,6 @@ fork(void)
   np->owner = np;
   np->thread = 0;
   *np->tf = *curproc->tf;
-  // cprintf("[fork] policy: %d, priority: %d\n", np->policy, np->priority);
 
   // Clear %eax so that fork returns 0 in the child.
   np->tf->eax = 0;
@@ -229,6 +230,7 @@ fork(void)
   acquire(&ptable.lock);
 
   np->state = RUNNABLE;
+  checkpreempt(np);
 
   release(&ptable.lock);
 
@@ -264,7 +266,6 @@ clone(void *stack, int stack_size)
   np->owner = curproc->owner;
   np->thread = 1;
   *np->tf = *curproc->tf;
-  // cprintf("[clone] policy: %d, priority: %d\n", np->policy, np->priority);
 
   // Setup stack stuff.
   memmove((void*) stack_bottom, (void*) parent_bottom, parent_size);
@@ -299,6 +300,7 @@ clone(void *stack, int stack_size)
   acquire(&ptable.lock);
 
   np->state = RUNNABLE;
+  checkpreempt(np);
 
   release(&ptable.lock);
 
@@ -400,6 +402,18 @@ wait(void)
 }
 
 //PAGEBREAK: 42
+static void
+checkpreempt(struct proc *p)
+{
+  struct proc *curproc = myproc();
+    
+  if (curproc && curproc->state == RUNNING && p != curproc) {
+    if (p->policy < curproc->policy || (p->policy == curproc->policy && p->priority > curproc->priority)) {
+      p->preempt = 1;
+    }
+  }
+}
+
 int
 setscheduler(int pid, int policy, int priority)
 {
@@ -407,7 +421,7 @@ setscheduler(int pid, int policy, int priority)
   struct proc *curproc = myproc();
   int validpid = 0;
 
-  if (pid < 1 || (policy != SCHED_FIFO && policy != SCHED_RR && policy != SCHED_OTHER) || priority < 0) {
+  if (pid < 1 || (policy != SCHED_FIFO && policy != SCHED_RR) || priority < 0) {
     return -1;
   }
 
@@ -484,16 +498,16 @@ scheduler(void)
     }
 
     // SCHED_OTHER
-    if (!topproc) {
-      for (p = ptable.proc; p < &ptable.proc[NPROC]; p++) {
-        if (p->state != RUNNABLE || p->policy != SCHED_OTHER) {
-          continue;
-        }
-        if (topproc == 0 || p->priority > topproc->priority) {
-          topproc = p;
-        }
-      }
-    }
+    // if (!topproc) {
+    //   for (p = ptable.proc; p < &ptable.proc[NPROC]; p++) {
+    //     if (p->state != RUNNABLE || p->policy != SCHED_OTHER) {
+    //       continue;
+    //     }
+    //     if (topproc == 0 || p->priority > topproc->priority) {
+    //       topproc = p;
+    //     }
+    //   }
+    // }
 
     if (topproc) {
       // Switch to chosen process.  It is the process's job
@@ -546,6 +560,7 @@ yield(void)
 {
   acquire(&ptable.lock);  //DOC: yieldlock
   myproc()->state = RUNNABLE;
+  // cprintf("locks held: %d, ptable?: %d, ticks?: %d\n", mycpu()->ncli, pheld, theld);
   sched();
   release(&ptable.lock);
 }
@@ -619,8 +634,10 @@ wakeup1(void *chan)
   struct proc *p;
 
   for(p = ptable.proc; p < &ptable.proc[NPROC]; p++)
-    if(p->state == SLEEPING && p->chan == chan)
+    if(p->state == SLEEPING && p->chan == chan) {
       p->state = RUNNABLE;
+      checkpreempt(p);
+    }
 }
 
 // Wake up all processes sleeping on chan.
@@ -645,8 +662,10 @@ kill(int pid)
     if(p->pid == pid){
       p->killed = 1;
       // Wake process from sleep if necessary.
-      if(p->state == SLEEPING)
+      if(p->state == SLEEPING) {
         p->state = RUNNABLE;
+        checkpreempt(p);
+      }
       release(&ptable.lock);
       return 0;
     }
