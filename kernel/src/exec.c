@@ -105,7 +105,6 @@ exec(char *path, char **argv)
   curproc->tf->esp = sp;
   curproc->policy = SCHED_RR;
   curproc->priority = 0;
-  curproc->preempt = 0;
   switchuvm(curproc);
   freevm(oldpgdir);
   return 0;

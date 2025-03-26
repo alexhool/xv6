@@ -19,7 +19,6 @@ int nextpid = 1;
 extern void forkret(void);
 extern void trapret(void);
 
-static void checkpreempt(struct proc *p);
 static void wakeup1(void *chan);
 
 void
@@ -92,7 +91,6 @@ found:
   p->pid = nextpid++;
   p->policy = SCHED_RR;
   p->priority = 0;
-  p->preempt = 0;
 
   release(&ptable.lock);
 
@@ -230,9 +228,10 @@ fork(void)
   acquire(&ptable.lock);
 
   np->state = RUNNABLE;
-  checkpreempt(np);
 
   release(&ptable.lock);
+
+  checkpreempt();
 
   return pid;
 }
@@ -300,9 +299,10 @@ clone(void *stack, int stack_size)
   acquire(&ptable.lock);
 
   np->state = RUNNABLE;
-  checkpreempt(np);
 
   release(&ptable.lock);
+
+  checkpreempt();
 
   return pid;
 }
@@ -402,15 +402,30 @@ wait(void)
 }
 
 //PAGEBREAK: 42
-static void
-checkpreempt(struct proc *p)
+void
+checkpreempt(void)
 {
+  struct proc *p;
   struct proc *curproc = myproc();
-    
-  if (curproc && curproc->state == RUNNING && p != curproc) {
-    if (p->policy < curproc->policy || (p->policy == curproc->policy && p->priority > curproc->priority)) {
-      p->preempt = 1;
+  int preempted = 0;
+
+  acquire(&ptable.lock);
+  if (curproc && curproc->state == RUNNING) {
+    for (p = ptable.proc; p < &ptable.proc[NPROC]; p++) {
+      if (p->state == RUNNABLE) { // && p != curproc) {
+        if (p->policy < curproc->policy ||
+            (p->policy == curproc->policy && p->priority > curproc->priority) ||
+            (p->policy == SCHED_RR && curproc->policy == SCHED_RR && p->priority == curproc->priority)) {
+          release(&ptable.lock);
+          yield();
+          preempted = 1;
+          break;
+        }
+      }
     }
+  }
+  if (!preempted) {
+    release(&ptable.lock);
   }
 }
 
@@ -436,6 +451,8 @@ setscheduler(int pid, int policy, int priority)
     }
   }
   release(&ptable.lock);
+
+  checkpreempt();
 
   if (!validpid) {
     return -1;
@@ -633,11 +650,9 @@ wakeup1(void *chan)
 {
   struct proc *p;
 
-  for(p = ptable.proc; p < &ptable.proc[NPROC]; p++)
-    if(p->state == SLEEPING && p->chan == chan) {
+  for (p = ptable.proc; p < &ptable.proc[NPROC]; p++)
+    if(p->state == SLEEPING && p->chan == chan)
       p->state = RUNNABLE;
-      checkpreempt(p);
-    }
 }
 
 // Wake up all processes sleeping on chan.
@@ -664,9 +679,11 @@ kill(int pid)
       // Wake process from sleep if necessary.
       if(p->state == SLEEPING) {
         p->state = RUNNABLE;
-        checkpreempt(p);
+        release(&ptable.lock);
+        checkpreempt();
+      } else {
+        release(&ptable.lock);
       }
-      release(&ptable.lock);
       return 0;
     }
   }
