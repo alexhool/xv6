@@ -23,11 +23,16 @@ argfd(int n, int *pfd, struct file **pf)
 {
   int fd;
   struct file *f;
+  struct proc *curproc = myproc();
 
   if(argint(n, &fd) < 0)
     return -1;
-  if(fd < 0 || fd >= NOFILE || (f=myproc()->ofile[fd]) == 0)
+  acquire(&curproc->owner->lock);
+  if(fd < 0 || fd >= NOFILE || (f=curproc->owner->ofile[fd]) == 0) {
+    release(&curproc->owner->lock);
     return -1;
+  }
+  release(&curproc->owner->lock);
   if(pfd)
     *pfd = fd;
   if(pf)
@@ -43,12 +48,15 @@ fdalloc(struct file *f)
   int fd;
   struct proc *curproc = myproc();
 
+  acquire(&curproc->owner->lock);
   for(fd = 0; fd < NOFILE; fd++){
-    if(curproc->ofile[fd] == 0){
-      curproc->ofile[fd] = f;
+    if(curproc->owner->ofile[fd] == 0){
+      curproc->owner->ofile[fd] = f;
+      release(&curproc->owner->lock);
       return fd;
     }
   }
+  release(&curproc->owner->lock);
   return -1;
 }
 
@@ -95,10 +103,13 @@ sys_close(void)
 {
   int fd;
   struct file *f;
+  struct proc *curproc = myproc();
 
   if(argfd(0, &fd, &f) < 0)
     return -1;
-  myproc()->ofile[fd] = 0;
+  acquire(&curproc->owner->lock);
+  curproc->owner->ofile[fd] = 0;
+  release(&curproc->owner->lock);
   fileclose(f);
   return 0;
 }
@@ -387,9 +398,17 @@ sys_chdir(void)
     return -1;
   }
   iunlock(ip);
-  iput(curproc->cwd);
+
+  acquire(&curproc->owner->lock);
+  iput(curproc->owner->cwd);
+  release(&curproc->owner->lock);
+
   end_op();
-  curproc->cwd = ip;
+
+  acquire(&curproc->owner->lock);
+  curproc->owner->cwd = ip;
+  release(&curproc->owner->lock);
+
   return 0;
 }
 
@@ -424,6 +443,7 @@ sys_pipe(void)
 {
   int *fd;
   struct file *rf, *wf;
+  struct proc *curproc = myproc();
   int fd0, fd1;
 
   if(argptr(0, (void*)&fd, 2*sizeof(fd[0])) < 0)
@@ -432,8 +452,11 @@ sys_pipe(void)
     return -1;
   fd0 = -1;
   if((fd0 = fdalloc(rf)) < 0 || (fd1 = fdalloc(wf)) < 0){
-    if(fd0 >= 0)
-      myproc()->ofile[fd0] = 0;
+    if(fd0 >= 0) {
+      acquire(&curproc->owner->lock);
+      curproc->owner->ofile[fd0] = 0;
+      release(&curproc->owner->lock);
+    }
     fileclose(rf);
     fileclose(wf);
     return -1;

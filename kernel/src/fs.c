@@ -625,11 +625,15 @@ static struct inode*
 namex(char *path, int nameiparent, char *name)
 {
   struct inode *ip, *next;
+  struct proc *curproc = myproc();
 
   if(*path == '/')
     ip = iget(ROOTDEV, ROOTINO);
-  else
-    ip = idup(myproc()->cwd);
+  else {
+    acquire(&curproc->owner->lock);
+    ip = idup(curproc->owner->cwd);
+    release(&curproc->owner->lock);
+  }
 
   while((path = skipelem(path, name)) != 0){
     ilock(ip);

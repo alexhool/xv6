@@ -1,13 +1,33 @@
 #include "threads.h"
 #include "atomics.h"
 #include "user.h"
+#include "free_stack_and_exit.h"
+#include "types.h"
 
 int thread_create(void *(*start_routine)(void *), void *arg) {
-  return -1;
+  void *stack;
+  int pid;
+
+  if (start_routine == 0) {
+    return -1;
+  }
+
+  if ((stack = malloc(4096)) == 0) {
+    return -1;
+  }
+
+  pid = clone(stack, 4096);
+  if (pid == 0) {
+    start_routine(arg);
+    free_stack_and_exit(stack);
+  } else if (pid < 0) {
+    free(stack);
+  }
+  return pid;
 }
 
 int thread_wait(int pid) {
-  return -1;
+  return waitpid(pid) == 0 ? pid : -1;
 }
 
 int spinlock_init(struct spinlock* s) {

@@ -101,6 +101,7 @@ exec(char *path, char **argv)
   curproc->sz = sz;
   curproc->owner = curproc;
   curproc->thread = 0;
+  initlock(&curproc->lock, "threadlock");
   curproc->tf->eip = elf.entry;  // main
   curproc->tf->esp = sp;
   curproc->policy = SCHED_RR;

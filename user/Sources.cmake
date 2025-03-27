@@ -25,7 +25,8 @@ set(user_SOURCES
   src/cat.c
   src/echo.c
   src/schedtests.c
-  src/usertests.c
+  src/threadtests.c
+  #src/usertests.c
 
   # Benchmark
   src/benchmark/mmult.c

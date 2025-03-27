@@ -19,8 +19,12 @@ fetchint(uint addr, int *ip)
 {
   struct proc *curproc = myproc();
 
-  if(addr >= curproc->owner->sz || addr+4 > curproc->owner->sz)
+  acquire(&curproc->owner->lock);
+  if(addr >= curproc->owner->sz || addr+4 > curproc->owner->sz) {
+    release(&curproc->owner->lock);
     return -1;
+  }
+  release(&curproc->owner->lock);
   *ip = *(int*)(addr);
   return 0;
 }
@@ -34,10 +38,14 @@ fetchstr(uint addr, char **pp)
   char *s, *ep;
   struct proc *curproc = myproc();
 
-  if(addr >= curproc->owner->sz)
+  acquire(&curproc->owner->lock);
+  if(addr >= curproc->owner->sz) {
+    release(&curproc->owner->lock);
     return -1;
+  }
   *pp = (char*)addr;
   ep = (char*)curproc->owner->sz;
+  release(&curproc->owner->lock);
   for(s = *pp; s < ep; s++){
     if(*s == 0)
       return s - *pp;
@@ -63,8 +71,12 @@ argptr(int n, char **pp, int size)
  
   if(argint(n, &i) < 0)
     return -1;
-  if(size < 0 || (uint)i >= curproc->owner->sz || (uint)i+size > curproc->owner->sz)
+  acquire(&curproc->owner->lock);
+  if(size < 0 || (uint)i >= curproc->owner->sz || (uint)i+size > curproc->owner->sz) {
+    release(&curproc->owner->lock);
     return -1;
+  }
+  release(&curproc->owner->lock);
   *pp = (char*)i;
   return 0;
 }

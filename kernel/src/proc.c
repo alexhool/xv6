@@ -135,6 +135,7 @@ userinit(void)
   p->sz = PGSIZE;
   p->owner = p;
   p->thread = 0;
+  initlock(&p->lock, "threadlock");
   memset(p->tf, 0, sizeof(*p->tf));
   p->tf->cs = (SEG_UCODE << 3) | DPL_USER;
   p->tf->ds = (SEG_UDATA << 3) | DPL_USER;
@@ -165,23 +166,23 @@ growproc(int n)
 {
   uint sz;
   struct proc *curproc = myproc();
-  acquire(&ptable.lock);
+  acquire(&curproc->owner->lock);
   sz = curproc->owner->sz;
   if(n > 0){
     if((sz = allocuvm(curproc->pgdir, sz, sz + n)) == 0) {
-      release(&ptable.lock);
+      release(&curproc->owner->lock);
       return -1;
     }
   } else if(n < 0){
     if((sz = deallocuvm(curproc->pgdir, sz, sz + n)) == 0) {
-      release(&ptable.lock);
+      release(&curproc->owner->lock);
       return -1;
     }
   }
   curproc->owner->sz = sz;
   curproc->sz = sz;
   switchuvm(curproc);
-  release(&ptable.lock);
+  release(&curproc->owner->lock);
   return 0;
 }
 
@@ -200,8 +201,11 @@ fork(void)
     return -1;
   }
 
+  acquire(&curproc->owner->lock);
+
   // Copy process state from proc.
   if((np->pgdir = copyuvm(curproc->pgdir, curproc->owner->sz)) == 0){
+    release(&curproc->owner->lock);
     kfree(np->kstack);
     np->kstack = 0;
     np->state = UNUSED;
@@ -211,15 +215,18 @@ fork(void)
   np->parent = curproc;
   np->owner = np;
   np->thread = 0;
+  initlock(&np->lock, "threadlock");
   *np->tf = *curproc->tf;
 
   // Clear %eax so that fork returns 0 in the child.
   np->tf->eax = 0;
 
   for(i = 0; i < NOFILE; i++)
-    if(curproc->ofile[i])
-      np->ofile[i] = filedup(curproc->ofile[i]);
-  np->cwd = idup(curproc->cwd);
+    if(curproc->owner->ofile[i])
+      np->ofile[i] = filedup(curproc->owner->ofile[i]);
+  np->cwd = idup(curproc->owner->cwd);
+
+  release(&curproc->owner->lock);
 
   safestrcpy(np->name, curproc->name, sizeof(curproc->name));
 
@@ -258,6 +265,8 @@ clone(void *stack, int stack_size)
     return -1;
   }
 
+  acquire(&curproc->owner->lock);
+
   // Share process state from proc.
   np->pgdir = curproc->pgdir;
   np->sz = curproc->owner->sz;
@@ -286,11 +295,13 @@ clone(void *stack, int stack_size)
   np->tf->eax = 0;
 
   for (i = 0; i < NOFILE; i++) {
-    if (curproc->ofile[i]) {
-      np->ofile[i] = curproc->ofile[i];
+    if (curproc->owner->ofile[i]) {
+      np->ofile[i] = curproc->owner->ofile[i];
     }
   }
-  np->cwd = curproc->cwd;
+  np->cwd = curproc->owner->cwd;
+
+  release(&curproc->owner->lock);
 
   safestrcpy(np->name, curproc->name, sizeof(curproc->name));
 
@@ -382,6 +393,8 @@ wait(void)
         }
         p->pid = 0;
         p->parent = 0;
+        p->owner = 0;
+        p->thread = 0;
         p->name[0] = 0;
         p->killed = 0;
         p->state = UNUSED;
@@ -398,6 +411,52 @@ wait(void)
 
     // Wait for children to exit.  (See wakeup1 call in proc_exit.)
     sleep(curproc, &ptable.lock);  //DOC: wait-sleep
+  }
+}
+
+int
+waitpid(int pid)
+{
+  struct proc *p;
+  int found;
+  struct proc *curproc = myproc();
+
+  if (pid < 1) {
+    return -1;
+  }
+
+  acquire(&ptable.lock);
+  for(;;) {
+    found = 0;
+    for (p = ptable.proc; p < &ptable.proc[NPROC]; p++) {
+      if (p->parent != curproc || p->pid != pid) {
+        continue;
+      }
+      found = 1;
+      if (p->state == ZOMBIE) {
+        kfree(p->kstack);
+        p->kstack = 0;
+        if (!p->thread) {
+          freevm(p->pgdir);
+        }
+        p->pid = 0;
+        p->parent = 0;
+        p->owner = 0;
+        p->thread = 0;
+        p->name[0] = 0;
+        p->killed = 0;
+        p->state = UNUSED;
+        release(&ptable.lock);
+        return 0;
+      }
+    }
+
+    if (!found || curproc->killed) {
+      release(&ptable.lock);
+      return -1;
+    }
+
+    sleep(curproc, &ptable.lock);
   }
 }
 
@@ -650,7 +709,7 @@ wakeup1(void *chan)
 {
   struct proc *p;
 
-  for (p = ptable.proc; p < &ptable.proc[NPROC]; p++)
+  for(p = ptable.proc; p < &ptable.proc[NPROC]; p++)
     if(p->state == SLEEPING && p->chan == chan)
       p->state = RUNNABLE;
 }

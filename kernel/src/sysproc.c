@@ -47,10 +47,13 @@ sys_sbrk(void)
 {
   int addr;
   int n;
+  struct proc *curproc = myproc();
 
   if(argint(0, &n) < 0)
     return -1;
-  addr = myproc()->owner->sz;
+  acquire(&curproc->owner->lock);
+  addr = curproc->owner->sz;
+  release(&curproc->owner->lock);
   if(growproc(n) < 0)
     return -1;
   return addr;
@@ -122,7 +125,12 @@ sys_clone(void)
 int
 sys_waitpid(void)
 {
-  return -1;
+  int pid;
+
+  if (argint(0, &pid) < 0) {
+    return -1;
+  }
+  return waitpid(pid);
 }
 
 int

@@ -1737,47 +1737,6 @@ void argptest()
   printf(1, "arg test passed\n");
 }
 
-void
-clonetest(void)
-{
-  int n, pid;
-
-  printf(1, "clone test\n");
-
-  void *stack = malloc(4096);
-  if (stack == 0) {
-    printf(1, "malloc failed\n");
-    exit();
-  }
-
-  for(n=0; n<1000; n++){
-    pid = clone(stack, 4096);
-    if(pid < 0)
-      break;
-    if(pid == 0)
-      exit();
-  }
-
-  if(n == 1000){
-    printf(1, "clone claimed to work 1000 times!\n");
-    exit();
-  }
-
-  for(; n > 0; n--){
-    if(wait() < 0){
-      printf(1, "wait stopped early\n");
-      exit();
-    }
-  }
-
-  if(wait() != -1){
-    printf(1, "wait got too many\n");
-    exit();
-  }
-
-  printf(1, "clone test OK\n");
-}
-
 unsigned long randstate = 1;
 unsigned int
 rand()
@@ -1797,49 +1756,48 @@ main(int argc, char *argv[])
   }
   close(open("usertests.ran", O_CREATE));
 
-  // argptest();
-  // createdelete();
-  // linkunlink();
-  // concreate();
-  // fourfiles();
-  // sharedfd();
+  argptest();
+  createdelete();
+  linkunlink();
+  concreate();
+  fourfiles();
+  sharedfd();
 
-  // bigargtest();
-  // bigwrite();
-  // bigargtest();
-  // bsstest();
-  // sbrktest(); check locks
-  // validatetest();
+  bigargtest();
+  bigwrite();
+  bigargtest();
+  bsstest();
+  sbrktest();
+  validatetest();
 
-  // opentest();
-  // writetest();
+  opentest();
+  writetest();
   // writetest1();
-  // createtest();
+  createtest();
 
-  // openiputtest();
-  // exitiputtest();
-  // iputtest();
+  openiputtest();
+  exitiputtest();
+  iputtest();
 
-  // mem();
-  // pipe1();
-  // preempt();
-  // exitwait();
+  mem();
+  pipe1();
+  preempt();
+  exitwait();
 
-  // rmdot();
-  // fourteen();
-  // bigfile();
-  // subdir();
-  // linktest();
-  // unlinkread();
-  // dirfile();
-  // iref();
-  // bigdir(); // slow
-
-  // uio();
-
+  rmdot();
+  fourteen();
+  bigfile();
+  subdir();
+  linktest();
+  unlinkread();
+  dirfile();
+  iref();
   forktest();
+  bigdir(); // slow
+
+  uio();
+
   exectest();
-  clonetest();
 
   exit();
 }
