@@ -30,15 +30,53 @@ int thread_wait(int pid) {
 }
 
 int spinlock_init(struct spinlock *s) {
-  return -1;
+  if (s == 0) {
+    return -1;
+  }
+
+  if (s->pid != 0) {
+    return -1;
+  }
+
+  atomic_init(&s->locked, 0);
+  s->pid = getpid();
+  return 0;
 }
 
 int spinlock_acquire(struct spinlock *s) {
-  return -1;
+  int expected = 0;
+
+  if (s == 0) {
+    return -1;
+  }
+
+  if (s->pid == getpid() && atomic_load(&s->locked)) {
+    return -1;
+  }
+
+  while (!atomic_compare_exchange_strong(&s->locked, &expected, 1)) {
+    expected = 0;
+  }
+
+  return 0;
 }
 
 int spinlock_release(struct spinlock *s) {
-  return -1;
+  if (s == 0) {
+    return -1;
+  }
+
+  if (s->pid != getpid()) {
+    return -1;
+  }
+
+  if (!atomic_load(&s->locked)) {
+    return -1;
+  }
+
+  atomic_store(&s->locked, 0);
+  s->pid = 0;
+  return 0;
 }
 
 int mutex_init(struct mutex *m) {
@@ -46,24 +84,29 @@ int mutex_init(struct mutex *m) {
     return -1;
   }
 
-  m->locked = 0;
+  atomic_init(&m->locked, 0);
   m->chan = m;
   return 0;
 }
-
+ 
 int mutex_acquire(struct mutex *m) {
+  int expected = 0;
+
   if (m == 0) {
     return -1;
   }
+
   // fast path -> try to get the mutex immediately
-  if (__sync_bool_compare_and_swap(&m->locked, 0, 1)) {
+  if (atomic_compare_exchange_strong(&m->locked, &expected, 1)) {
     return 0;
   }
+
   // slow path -> need to sleep, and wait till we can cop mutex
   while (1) {
     setpark(m->chan);
     // check if mutex was released after we decided to sleep
-    if (__sync_bool_compare_and_swap(&m->locked, 0, 1)) {
+    expected = 0;
+    if (atomic_compare_exchange_strong(&m->locked, &expected, 1)) {
       return 0;
     }
     park(m->chan);
@@ -77,11 +120,11 @@ int mutex_release(struct mutex *m) {
     return -1;
   }
 
-  if (!m->locked) {
+  if (!atomic_load(&m->locked)) {
     return -1;
   }
 
-  m->locked = 0;
+  atomic_store(&m->locked, 0);
   // wake up one waiting thread (if one exists)
   unpark(m->chan);
   return 0;

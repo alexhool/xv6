@@ -13,7 +13,8 @@ int thread_wait(int pid);
 /** Spinlock */
 
 struct spinlock {
-  // You may add fields if needed
+  atomic_uint locked;   // Is the lock held?
+  int pid;              // The proc holding the lock
 };
 
 int spinlock_init(struct spinlock*);
