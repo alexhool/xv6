@@ -107,6 +107,14 @@ trap(struct trapframe *tf)
     if (tf->trapno == T_IRQ0+IRQ_TIMER && myproc()->policy == SCHED_RR) {
       checkpreempt();
     }
+
+    //if timer is hit and the policy is SCHED_OTHERm, decremeant the priority
+    if (tf->trapno == T_IRQ0+IRQ_TIMER && myproc()->policy == SCHED_OTHER) {
+      if (myproc()->priority > 0) {
+        myproc()->priority--;
+        checkpreempt();
+      }
+    }
   }
 
   // Check if the process has been killed since we yielded

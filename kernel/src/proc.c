@@ -495,8 +495,13 @@ setscheduler(int pid, int policy, int priority)
   struct proc *curproc = myproc();
   int validpid = 0;
 
-  if (pid < 1 || (policy != SCHED_FIFO && policy != SCHED_RR) || priority < 0) {
+  if (pid < 1 || (policy != SCHED_FIFO && policy != SCHED_RR && policy != SCHED_OTHER) || priority < 0) {
     return -1;
+  }
+
+  //make sure any priority above 2 is ceilinged at 2
+  if (policy == SCHED_OTHER && priority > 2) {
+    priority = 2;
   }
 
   acquire(&ptable.lock);
@@ -533,6 +538,9 @@ scheduler(void)
   struct proc *p, *topproc, *toprr;
   struct cpu *c = mycpu();
   static struct proc *prevrr = 0;
+  static struct proc *prevother1 = 0; //for RR on queue 1
+  static struct proc *prevother2 = 0; //for RR on queue 2
+
   c->proc = 0;
 
   for(;;){
@@ -573,17 +581,66 @@ scheduler(void)
       }
     }
 
-    // SCHED_OTHER
-    // if (!topproc) {
-    //   for (p = ptable.proc; p < &ptable.proc[NPROC]; p++) {
-    //     if (p->state != RUNNABLE || p->policy != SCHED_OTHER) {
-    //       continue;
-    //     }
-    //     if (topproc == 0 || p->priority > topproc->priority) {
-    //       topproc = p;
-    //     }
-    //   }
-    // }
+    
+    // SCHED_OTHER - Multi-level feedback queue
+    if (!topproc) {
+      struct proc *queue0proc = 0;  // FIFO for priority 0
+      struct proc *queue1proc = 0;  // RR for priority 1
+      struct proc *queue2proc = 0;  // RR for priority 2
+      
+      //check for any priority 2 processes, capped at 2 via setscheudler 
+      p = prevother2 ? prevother2 + 1 : ptable.proc;
+      for (int i = 0; i < NPROC; i++) {
+        if (p >= &ptable.proc[NPROC]) {
+          p = ptable.proc;
+        }
+        if (p->state == RUNNABLE && p->policy == SCHED_OTHER && p->priority == 2) {
+          queue2proc = p;
+          prevother2 = p;
+          break; //found queue2 proc
+        }
+        p++;
+      }
+      
+      //if no queue 2 procs ->check for queue 1 procs
+      if (!queue2proc) {
+        p = prevother1 ? prevother1 + 1 : ptable.proc;
+        for (int i = 0; i < NPROC; i++) {
+          if (p >= &ptable.proc[NPROC]) {
+            p = ptable.proc;
+          }
+          if (p->state == RUNNABLE && p->policy == SCHED_OTHER && p->priority == 1) {
+            queue1proc = p;
+            prevother1 = p;
+            break; //found queue1 proc
+          }
+          p++;
+        }
+      }
+      
+      //if no priority 2 or 1 processes -> check for priority 0 processes
+      if (!queue2proc && !queue1proc) {
+        for (p = ptable.proc; p < &ptable.proc[NPROC]; p++) {
+          if (p->state != RUNNABLE || p->policy != SCHED_OTHER || p->priority != 0) {
+            continue;
+          }
+          
+          //for queu 0, use FIFO
+          if (queue0proc == 0 || p->info.creation_time < queue0proc->info.creation_time) {
+            queue0proc = p;
+          }
+        }
+      }
+      
+      //select the highest priority process available
+      if (queue2proc) {
+        topproc = queue2proc;
+      } else if (queue1proc) {
+        topproc = queue1proc;
+      } else if (queue0proc) {
+        topproc = queue0proc;
+      }
+    }
 
     if (topproc) {
       // Switch to chosen process.  It is the process's job
