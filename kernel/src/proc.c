@@ -238,7 +238,7 @@ fork(void)
 
   release(&ptable.lock);
 
-  checkpreempt();
+  // checkpreempt();
 
   return pid;
 }
@@ -313,7 +313,7 @@ clone(void *stack, int stack_size)
 
   release(&ptable.lock);
 
-  checkpreempt();
+  // checkpreempt();
 
   return pid;
 }
