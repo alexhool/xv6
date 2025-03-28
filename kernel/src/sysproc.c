@@ -107,7 +107,12 @@ sys_setscheduler(void)
 int
 sys_waitinfo(void)
 {
-  return -1;
+  struct schedinfo *info;
+
+  if (argptr(0, (char **) &info, sizeof(struct schedinfo)) < 0) {
+    return -1;
+  }
+  return waitinfo(info);
 }
 
 int

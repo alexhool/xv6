@@ -14,7 +14,7 @@ struct schedinfo
   uint response_time;  // time from creation to exit (user-centric measure)
   uint execution_time; // time spend executing on a cpu
   uint wait_time;      // time spent waiting in ready queue
-  uint io_time;        // time spend waiting for and executing in I/O 
+  uint io_time;        // time spend waiting for and executing in I/O
 };
 
 #endif

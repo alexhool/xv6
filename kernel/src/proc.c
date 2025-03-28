@@ -19,6 +19,7 @@ int nextpid = 1;
 extern void forkret(void);
 extern void trapret(void);
 
+static void updateschedinfo(struct proc *p, enum procstate state);
 static void wakeup1(void *chan);
 
 void
@@ -66,6 +67,25 @@ myproc(void) {
   return p;
 }
 
+static void
+updateschedinfo(struct proc *p, enum procstate state)
+{
+  if (p->state == RUNNING) {
+    p->info.execution_time += ticks - p->state_ticks;
+  } else if (p->state == RUNNABLE) {
+    p->info.wait_time += ticks - p->state_ticks;
+  } else if (p->state == SLEEPING) {
+    p->info.io_time += ticks - p->state_ticks;
+  }
+
+  if (state == ZOMBIE) {
+    p->info.exit_time = ticks;
+    p->info.response_time = ticks - p->info.creation_time;
+  }
+  p->state = state;
+  p->state_ticks = ticks;
+}
+
 //PAGEBREAK: 32
 // Look in the process table for an UNUSED proc.
 // If found, change state to EMBRYO and initialize
@@ -91,6 +111,14 @@ found:
   p->pid = nextpid++;
   p->policy = SCHED_RR;
   p->priority = 0;
+
+  p->info.creation_time = ticks;
+  p->info.exit_time = 0;
+  p->info.response_time = 0;
+  p->info.execution_time = 0;
+  p->info.wait_time = 0;
+  p->info.io_time = 0;
+  p->state_ticks = ticks;
 
   release(&ptable.lock);
 
@@ -154,7 +182,7 @@ userinit(void)
   // because the assignment might not be atomic.
   acquire(&ptable.lock);
 
-  p->state = RUNNABLE;
+  updateschedinfo(p, RUNNABLE);
 
   release(&ptable.lock);
 }
@@ -234,7 +262,7 @@ fork(void)
 
   acquire(&ptable.lock);
 
-  np->state = RUNNABLE;
+  updateschedinfo(np, RUNNABLE);
 
   release(&ptable.lock);
 
@@ -309,7 +337,7 @@ clone(void *stack, int stack_size)
 
   acquire(&ptable.lock);
 
-  np->state = RUNNABLE;
+  updateschedinfo(np, RUNNABLE);
 
   release(&ptable.lock);
 
@@ -361,7 +389,7 @@ exit(void)
   }
 
   // Jump into the scheduler, never to return.
-  curproc->state = ZOMBIE;
+  updateschedinfo(curproc, ZOMBIE);
   sched();
   panic("zombie exit");
 }
@@ -398,6 +426,58 @@ wait(void)
         p->name[0] = 0;
         p->killed = 0;
         p->state = UNUSED;
+        release(&ptable.lock);
+        return pid;
+      }
+    }
+
+    // No point waiting if we don't have any children.
+    if(!havekids || curproc->killed){
+      release(&ptable.lock);
+      return -1;
+    }
+
+    // Wait for children to exit.  (See wakeup1 call in proc_exit.)
+    sleep(curproc, &ptable.lock);  //DOC: wait-sleep
+  }
+}
+
+int
+waitinfo(struct schedinfo *info)
+{
+  struct proc *p;
+  int havekids, pid;
+  struct proc *curproc = myproc();
+
+  acquire(&ptable.lock);
+  for(;;){
+    // Scan through table looking for exited children.
+    havekids = 0;
+    for(p = ptable.proc; p < &ptable.proc[NPROC]; p++){
+      if(p->parent != curproc)
+        continue;
+      havekids = 1;
+      if(p->state == ZOMBIE){
+        // Found one.
+        pid = p->pid;
+        kfree(p->kstack);
+        p->kstack = 0;
+        if (!p->thread) {
+          freevm(p->pgdir);
+        }
+        p->pid = 0;
+        p->parent = 0;
+        p->owner = 0;
+        p->thread = 0;
+        p->name[0] = 0;
+        p->killed = 0;
+        p->state = UNUSED;
+        info->creation_time = p->info.creation_time;
+        info->exit_time = p->info.exit_time;
+        info->response_time = p->info.response_time;
+        info->execution_time = p->info.execution_time;
+        info->wait_time = p->info.wait_time;
+        info->io_time = p->info.io_time;
         release(&ptable.lock);
         return pid;
       }
@@ -495,7 +575,7 @@ setscheduler(int pid, int policy, int priority)
   struct proc *curproc = myproc();
   int validpid = 0;
 
-  if (pid < 1 || (policy != SCHED_FIFO && policy != SCHED_RR) || priority < 0) {
+  if (pid < 1 || (policy != SCHED_FIFO && policy != SCHED_RR && policy != SCHED_OTHER) || priority < 0) {
     return -1;
   }
 
@@ -574,16 +654,9 @@ scheduler(void)
     }
 
     // SCHED_OTHER
-    // if (!topproc) {
-    //   for (p = ptable.proc; p < &ptable.proc[NPROC]; p++) {
-    //     if (p->state != RUNNABLE || p->policy != SCHED_OTHER) {
-    //       continue;
-    //     }
-    //     if (topproc == 0 || p->priority > topproc->priority) {
-    //       topproc = p;
-    //     }
-    //   }
-    // }
+    if (!topproc) {
+      // smth here
+    }
 
     if (topproc) {
       // Switch to chosen process.  It is the process's job
@@ -591,7 +664,7 @@ scheduler(void)
       // before jumping back to us.
       c->proc = topproc;
       switchuvm(topproc);
-      topproc->state = RUNNING;
+      updateschedinfo(topproc, RUNNING);
 
       swtch(&(c->scheduler), topproc->context);
       switchkvm();
@@ -635,8 +708,7 @@ void
 yield(void)
 {
   acquire(&ptable.lock);  //DOC: yieldlock
-  myproc()->state = RUNNABLE;
-  // cprintf("locks held: %d, ptable?: %d, ticks?: %d\n", mycpu()->ncli, pheld, theld);
+  updateschedinfo(myproc(), RUNNABLE);
   sched();
   release(&ptable.lock);
 }
@@ -687,7 +759,7 @@ sleep(void *chan, struct spinlock *lk)
   }
   // Go to sleep.
   p->chan = chan;
-  p->state = SLEEPING;
+  updateschedinfo(p, SLEEPING);
 
   sched();
 
@@ -711,7 +783,7 @@ wakeup1(void *chan)
 
   for(p = ptable.proc; p < &ptable.proc[NPROC]; p++)
     if(p->state == SLEEPING && p->chan == chan)
-      p->state = RUNNABLE;
+      updateschedinfo(p, RUNNABLE);
 }
 
 // Wake up all processes sleeping on chan.
@@ -737,7 +809,7 @@ kill(int pid)
       p->killed = 1;
       // Wake process from sleep if necessary.
       if(p->state == SLEEPING) {
-        p->state = RUNNABLE;
+        updateschedinfo(p, RUNNABLE);
         release(&ptable.lock);
         checkpreempt();
       } else {
@@ -773,7 +845,7 @@ park(void *chan)
   // no pending wakeup, so sleep
   curproc->chan = chan;
   curproc->park_chan = chan;
-  curproc->state = SLEEPING;
+  updateschedinfo(curproc, SLEEPING);
   curproc->park_intention = 0;
 
   sched();
@@ -819,7 +891,7 @@ unpark(void *chan)
   for (p = ptable.proc; p < &ptable.proc[NPROC]; p++) {
     if (p->state == SLEEPING && p->chan == chan) {
       // wake up this sleeping process
-      p->state = RUNNABLE;
+      updateschedinfo(p, RUNNABLE);
       found = 1;
       break;  // UNO proc
     }

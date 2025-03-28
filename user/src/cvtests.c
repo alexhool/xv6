@@ -23,7 +23,7 @@ void *signaling_thread(void *arg) {
     sleep(1);  // ensure the waiting thread gets to wait first
     mutex_acquire(&m);
     shared_data = 1;
-    printf(1, "Signaling thread %d signaling condition variable.\n", getpid());
+    printf(1, "Signaling thread %d signaling condition variable\n", getpid());
     cond_signal(&cv);
     mutex_release(&m);
     exit();

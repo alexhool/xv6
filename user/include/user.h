@@ -1,3 +1,5 @@
+#include "sched.h"
+
 struct stat;
 struct rtcdate;
 
@@ -24,6 +26,7 @@ char *sbrk(int);
 int sleep(int);
 int uptime(void);
 int setscheduler(int, int, int);
+int waitinfo(struct schedinfo *);
 int clone(void *, int);
 int park(void *);
 int setpark(void *);

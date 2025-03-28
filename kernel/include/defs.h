@@ -1,3 +1,5 @@
+#include "sched.h"
+
 struct buf;
 struct context;
 struct file;
@@ -121,6 +123,7 @@ void            setproc(struct proc*);
 void            sleep(void*, struct spinlock*);
 void            userinit(void);
 int             wait(void);
+int             waitinfo(struct schedinfo *info);
 int             waitpid(int);
 void            wakeup(void*);
 void            yield(void);
