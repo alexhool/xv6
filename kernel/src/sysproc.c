@@ -136,17 +136,29 @@ sys_waitpid(void)
 int
 sys_park(void)
 {
-  return -1;
+  char *chan;
+  if (argptr(0, &chan, sizeof(void *)) < 0) {
+    return -1;
+  }
+  return park(chan);
 }
 
 int
 sys_setpark(void)
 {
-  return -1;
+  char *chan;
+  if (argptr(0, &chan, sizeof(void *)) < 0) {
+    return -1;
+  }
+  return setpark(chan);
 }
 
 int
 sys_unpark(void)
 {
-  return -1;
+  char *chan;
+  if (argptr(0, &chan, sizeof(void *)) < 0) {
+    return -1;
+  }
+  return unpark(chan);
 }

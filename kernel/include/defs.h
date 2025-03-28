@@ -124,6 +124,9 @@ int             wait(void);
 int             waitpid(int);
 void            wakeup(void*);
 void            yield(void);
+int             park(void*);
+int             setpark(void*);
+int             unpark(void*);
 
 // swtch.S
 void            swtch(struct context**, struct context*);

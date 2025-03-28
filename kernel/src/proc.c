@@ -750,6 +750,93 @@ kill(int pid)
   return -1;
 }
 
+int
+park(void *chan)
+{
+  struct proc *curproc = myproc();
+
+  acquire(&ptable.lock);
+
+  // check if theres a pending wakeup for this process
+  if (curproc->pending_wakeup && curproc->park_chan == chan) {
+    // consume the wakeup without sleeping
+    curproc->pending_wakeup = 0;
+    curproc->park_chan = 0;
+    curproc->park_intention = 0;
+    release(&ptable.lock);
+    return 0;
+  }
+
+  // no pending wakeup, so go to sleep
+  curproc->park_chan = chan;
+  curproc->chan = chan; 
+  curproc->state = SLEEPING;
+
+  // clear sleep intent
+  curproc->park_intention = 0;
+  curproc->pending_wakeup = 0;
+
+  sched();  // schedule another process to run
+
+  // when bacck from sched, should be woken up 
+  curproc->park_chan = 0;
+  curproc->chan = 0;
+  release(&ptable.lock);
+
+  return 0;
+}
+
+int
+setpark(void *chan)
+{
+  struct proc *curproc = myproc();
+
+  acquire(&ptable.lock);
+  // update sleep channel and flagg intention to sleep
+  curproc->park_chan = chan;
+  curproc->park_intention = 1;
+  // clear pending wakeup
+  curproc->pending_wakeup = 0;
+  release(&ptable.lock);
+
+  return 0;
+}
+
+
+int
+unpark(void *chan)
+{
+  struct proc *p;
+  int found = 0;
+
+  acquire(&ptable.lock);
+
+  // try to find a sleeping process on this channel
+  for (p = ptable.proc; p < &ptable.proc[NPROC]; p++) {
+    if (p->chan == chan && p->state == SLEEPING) {
+      // wake up this sleeping process
+      p->state = RUNNABLE;
+      found = 1;
+      break;  // only wake UNO process
+    }
+  }
+  // I think this is correct but its for clean up, not necessarily on chan
+  // if no sleeping process found, try to find a process with sleep intention
+  if (!found) {
+    for (p = ptable.proc; p < &ptable.proc[NPROC]; p++) {
+      if (p->park_chan == chan && p->park_intention == 1 && p->pending_wakeup == 0) {
+        // proc NOT sleeping yet but has indicated intention to sleep
+        p->pending_wakeup = 1;
+        found = 1;
+        break;  // only wake UNO process
+      }
+    }
+  }
+  release(&ptable.lock);
+
+  return found;  // return num of procs woken up 
+}
+
 //PAGEBREAK: 36
 // Print a process listing to console.  For debugging.
 // Runs when user types ^P on console.

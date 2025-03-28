@@ -23,7 +23,8 @@ int spinlock_release(struct spinlock*);
 /** Mutex */
 
 struct mutex {
-  // You may add fields if needed
+  atomic_int locked;   // Is the mutex locked?
+  void *chan;          // Channel for sleeping
 };
 
 int mutex_init(struct mutex*);

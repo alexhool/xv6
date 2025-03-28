@@ -52,11 +52,14 @@ struct proc { // track pointer parent proc for thread group update on fork (lead
   struct file *ofile[NOFILE];  // Open files
   struct inode *cwd;           // Current directory
   char name[16];               // Process name (debugging)
+  int policy;                  // Scheduling policy
+  int priority;                // Process priority
   int thread;                  // If non-zero, is a thread
   struct proc *owner;          // Thread group owner process
   struct spinlock lock;        // Thread group lock
-  int policy;                  // Scheduling policy
-  int priority;                // Process priority
+  void *park_chan;             // Channel for park/unpark
+  int park_intention;          // Has setpark been called?
+  int pending_wakeup;          // Flag for pending wakeup
 };
 
 // Process memory is laid out contiguously, low addresses first:
