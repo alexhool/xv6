@@ -136,29 +136,39 @@ sys_waitpid(void)
 int
 sys_park(void)
 {
-  char *chan;
-  if (argptr(0, &chan, sizeof(void *)) < 0) {
+  void *chan;
+  
+  // Use argint instead of argptr to get the raw value without validation
+  int arg;
+  if(argint(0, &arg) < 0)
     return -1;
-  }
+  
+  chan = (void*)arg;
   return park(chan);
 }
 
 int
 sys_setpark(void)
 {
-  char *chan;
-  if (argptr(0, &chan, sizeof(void *)) < 0) {
+  void *chan;
+  
+  int arg;
+  if(argint(0, &arg) < 0)
     return -1;
-  }
+  
+  chan = (void*)arg;
   return setpark(chan);
 }
 
 int
 sys_unpark(void)
 {
-  char *chan;
-  if (argptr(0, &chan, sizeof(void *)) < 0) {
+  void *chan;
+  
+  int arg;
+  if(argint(0, &arg) < 0)
     return -1;
-  }
+  
+  chan = (void*)arg;
   return unpark(chan);
 }

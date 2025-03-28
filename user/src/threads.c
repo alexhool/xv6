@@ -87,14 +87,57 @@ int mutex_release(struct mutex *m) {
   return 0;
 }
 
+//from notes: 
+//allow threads to suspend execution until a certain conditon is satisfied
+//paired with a while loop, if the while loop is false, it exists, and then a signal.
+//flow
+//thread get mutex to protect shared data
+//thread checks conditon
+//if condition is not met, thread calls cond_wait (releases mutex, puts thread to sleep until signaled, requires mutex when awakened)
+//after waking up, thread rechecks condtiom (VIA WHILE LOOP)
+//when fin, thread release mutex
+
+//producer consumer type
 int cond_init(struct condvar *cond) {
-  return -1;
+  if (cond == 0)
+    return -1;
+  
+  cond->chan = (void*)cond; //same as mutex -> use addy of cond val as channel id
+  return 0;
 }
 
 int cond_wait(struct condvar *cond, struct mutex *m) {
-  return -1;
+  if (cond == 0 || m == 0) //null check
+    return -1;
+  
+  void *chan = cond->chan;
+  
+  //release mutex and park
+  mutex_release(m);
+  
+  //park the current thread via cond channel
+  park(chan);
+
+  //stuff happens
+  
+  //when unparked, reacquire the mutex
+  //make sure this call doesn't fail silently
+  int result = mutex_acquire(m);
+  if (result < 0) {
+    // Handle mutex acquisition failure
+    printf(1, "ERROR: Failed to reacquire mutex in cond_wait\n");
+    return -1;
+  }
+  
+  return 0;
 }
 
 int cond_signal(struct condvar *cond) {
+  if (cond == 0)
   return -1;
+
+  //unpark one thread waiting via this conditions channel
+  unpark(cond->chan);
+
+  return 0;
 }
