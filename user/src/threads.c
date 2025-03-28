@@ -34,6 +34,10 @@ int spinlock_init(struct spinlock *s) {
     return -1;
   }
 
+  if (s->pid != 0) {
+    return -1;
+  }
+
   atomic_init(&s->locked, 0);
   s->pid = getpid();
   return 0;
@@ -46,6 +50,10 @@ int spinlock_acquire(struct spinlock *s) {
     return -1;
   }
 
+  if (s->pid == getpid() && atomic_load(&s->locked)) {
+    return -1;
+  }
+
   while (!atomic_compare_exchange_strong(&s->locked, &expected, 1)) {
     expected = 0;
   }
@@ -55,6 +63,10 @@ int spinlock_acquire(struct spinlock *s) {
 
 int spinlock_release(struct spinlock *s) {
   if (s == 0) {
+    return -1;
+  }
+
+  if (s->pid != getpid()) {
     return -1;
   }
 
