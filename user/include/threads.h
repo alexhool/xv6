@@ -36,7 +36,7 @@ int mutex_release(struct mutex*);
 /** Cond var */
 
 struct condvar {
-  // You may add fields if needed
+  void *chan;          // Channel for sleeping
 };
 
 int cond_init(struct condvar *);

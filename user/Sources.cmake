@@ -23,10 +23,9 @@ set(user_SOURCES
   # Common utility programs
   src/ls.c
   src/cat.c
-  src/echo.c
   src/schedtests.c
   src/threadtests.c
-  #src/usertests.c
+  src/cvtests.c
 
   # Benchmark
   src/benchmark/mmult.c

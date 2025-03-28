@@ -137,6 +137,7 @@ int
 sys_park(void)
 {
   char *chan;
+
   if (argptr(0, &chan, sizeof(void *)) < 0) {
     return -1;
   }
@@ -147,6 +148,7 @@ int
 sys_setpark(void)
 {
   char *chan;
+
   if (argptr(0, &chan, sizeof(void *)) < 0) {
     return -1;
   }
@@ -157,6 +159,7 @@ int
 sys_unpark(void)
 {
   char *chan;
+
   if (argptr(0, &chan, sizeof(void *)) < 0) {
     return -1;
   }

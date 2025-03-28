@@ -130,14 +130,45 @@ int mutex_release(struct mutex *m) {
   return 0;
 }
 
+// producer consumer type
 int cond_init(struct condvar *cond) {
-  return -1;
+  if (cond == 0) {
+    return -1;
+  }
+
+  cond->chan = (void *) cond; // same as mutex -> use addy of cond val as chan id
+  return 0;
 }
 
 int cond_wait(struct condvar *cond, struct mutex *m) {
-  return -1;
+  if (cond == 0 || m == 0) {
+    return -1;
+  }
+  
+  void *chan = cond->chan;
+  
+  // release mutex and park
+  mutex_release(m);
+  
+  // park the current thread via cond channel
+  park(chan);
+
+  // stuff happens
+  
+  // when unparked, reacquire the mutex
+  // make sure this call doesn't fail silently
+  if (mutex_acquire(m) < 0) {
+    return -1;
+  }
+  return 0;
 }
 
 int cond_signal(struct condvar *cond) {
-  return -1;
+  if (cond == 0) {
+    return -1;
+  }
+
+  // unpark one thread waiting via this conditions channel
+  unpark(cond->chan);
+  return 0;
 }
