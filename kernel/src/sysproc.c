@@ -37,6 +37,23 @@ sys_kill(void)
 }
 
 int
+sys_setuid(void)
+{
+  int uid;
+
+  if (argint(0, &uid) < 0) {
+    return -1;
+  }
+  return setuid(uid);
+}
+
+int
+sys_getuid(void)
+{
+  return myproc()->uid;
+}
+
+int
 sys_getpid(void)
 {
   return myproc()->pid;
