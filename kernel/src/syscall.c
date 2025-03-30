@@ -83,6 +83,8 @@ argstr(int n, char **pp)
 }
 
 extern int sys_chdir(void);
+extern int sys_chmod(void);
+extern int sys_chown(void);
 extern int sys_close(void);
 extern int sys_dup(void);
 extern int sys_exec(void);
@@ -130,6 +132,8 @@ static int (*syscalls[])(void) = {
 [SYS_mkdir]   sys_mkdir,
 [SYS_close]   sys_close,
 [SYS_setuid]  sys_setuid,
+[SYS_chmod]   sys_chmod,
+[SYS_chown]   sys_chown,
 [SYS_getuid]  sys_getuid,
 [SYS_report_stats]    sys_report_stats,
 };

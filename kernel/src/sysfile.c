@@ -444,6 +444,18 @@ sys_pipe(void)
   return 0;
 }
 
+int
+sys_chown(void)
+{
+  return -1;
+}
+
+int
+sys_chmod(void)
+{
+  return -1;
+}
+
 int  
 sys_report_stats(void)
 {
