@@ -373,7 +373,7 @@ iunlockput(struct inode *ip)
 static uint
 bmap(struct inode *ip, uint bn)
 {
-  uint addr, *a;
+  uint addr, *a, inini, ini;
   struct buf *bp;
 
   if(bn < NDIRECT){
@@ -383,14 +383,25 @@ bmap(struct inode *ip, uint bn)
   }
   bn -= NDIRECT;
 
-  if(bn < NINDIRECT){
-    // Load indirect block, allocating if necessary.
+  if(bn < NININDIRECT){
+    inini = bn / NINDIRECT; // inindirect index
+    ini = bn % NINDIRECT;   // indirect index
+    // Load inindirect block, allocating if necessary.
     if((addr = ip->addrs[NDIRECT]) == 0)
       ip->addrs[NDIRECT] = addr = balloc(ip->dev);
+    // indirect retrieve
     bp = bread(ip->dev, addr);
     a = (uint*)bp->data;
-    if((addr = a[bn]) == 0){
-      a[bn] = addr = balloc(ip->dev);
+    if((addr = a[inini]) == 0){
+      a[inini] = addr = balloc(ip->dev);
+      log_write(bp);
+    }
+    brelse(bp);
+    // data retrieve
+    bp = bread(ip->dev, addr);
+    a = (uint*)bp->data;
+    if((addr = a[ini]) == 0){
+      a[ini] = addr = balloc(ip->dev);
       log_write(bp);
     }
     brelse(bp);
@@ -408,9 +419,9 @@ bmap(struct inode *ip, uint bn)
 static void
 itrunc(struct inode *ip)
 {
-  int i, j;
-  struct buf *bp;
-  uint *a;
+  int i, j, z;
+  struct buf *bp, *bp2;
+  uint *a, *a2;
 
   for(i = 0; i < NDIRECT; i++){
     if(ip->addrs[i]){
@@ -420,13 +431,26 @@ itrunc(struct inode *ip)
   }
 
   if(ip->addrs[NDIRECT]){
+    // inindirect retrieve
     bp = bread(ip->dev, ip->addrs[NDIRECT]);
     a = (uint*)bp->data;
     for(j = 0; j < NINDIRECT; j++){
-      if(a[j])
+      if(a[j]){
+        // indirect retrieve
+        bp2 = bread(ip->dev, a[j]);
+        a2 = (uint*)bp2->data;
+        for(z = 0; z < NINDIRECT; z++){
+          if(a2[z])
+            // data free
+            bfree(ip->dev, a2[z]);
+        }
+        brelse(bp2);
+        // indirect free
         bfree(ip->dev, a[j]);
+      }
     }
     brelse(bp);
+    // inindirect free
     bfree(ip->dev, ip->addrs[NDIRECT]);
     ip->addrs[NDIRECT] = 0;
   }

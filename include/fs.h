@@ -23,7 +23,8 @@ struct superblock {
 
 #define NDIRECT 11
 #define NINDIRECT (BSIZE / sizeof(uint))
-#define MAXFILE (NDIRECT + NINDIRECT)
+#define NININDIRECT (NINDIRECT * NINDIRECT)
+#define MAXFILE (NDIRECT + NININDIRECT)
 
 #define PROT_R (1 << 0)
 #define PROT_W (1 << 1)

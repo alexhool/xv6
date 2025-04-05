@@ -267,11 +267,10 @@ void
 iappend(uint inum, void *xp, int n)
 {
   char *p = (char*)xp;
-  uint fbn, off, n1;
+  uint fbn, off, n1, x, inini, ini;
   struct dinode din;
   char buf[BSIZE];
-  uint indirect[NINDIRECT];
-  uint x;
+  uint inindirect[NINDIRECT], indirect[NINDIRECT];
 
   rinode(inum, &din);
   off = xint(din.size);
@@ -285,15 +284,26 @@ iappend(uint inum, void *xp, int n)
       }
       x = xint(din.addrs[fbn]);
     } else {
+      inini = (fbn - NDIRECT) / NINDIRECT; // inindirect index
+      ini = (fbn - NDIRECT) % NINDIRECT;   // indirect index
+      // inindirect retrieve
       if(xint(din.addrs[NDIRECT]) == 0){
         din.addrs[NDIRECT] = xint(freeblock++);
       }
-      rsect(xint(din.addrs[NDIRECT]), (char*)indirect);
-      if(indirect[fbn - NDIRECT] == 0){
-        indirect[fbn - NDIRECT] = xint(freeblock++);
-        wsect(xint(din.addrs[NDIRECT]), (char*)indirect);
+      rsect(xint(din.addrs[NDIRECT]), (char*)inindirect);
+      // indirect retrieve
+      if(inindirect[inini] == 0){
+        inindirect[inini] = xint(freeblock++);
+        wsect(xint(din.addrs[NDIRECT]), (char*)inindirect);
       }
-      x = xint(indirect[fbn-NDIRECT]);
+      rsect(xint(inindirect[inini]), (char*)indirect);
+      // data retrieve
+      if(indirect[ini] == 0){
+        indirect[ini] = xint(freeblock++);
+        wsect(xint(inindirect[inini]), (char*)indirect);
+      }
+
+      x = xint(indirect[ini]);
     }
     n1 = min(n, (fbn + 1) * BSIZE - off);
     rsect(x, buf);
