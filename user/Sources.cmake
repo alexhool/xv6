@@ -32,9 +32,9 @@ set(user_SOURCES
 
   # Common utility programs
   src/ls.c
+  src/diskstats.c
 
   # Test programs
   src/crypto/test/test_sha256.c
   src/crypto/test/test_aes256.c
   )
-
