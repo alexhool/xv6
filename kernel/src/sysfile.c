@@ -447,13 +447,67 @@ sys_pipe(void)
 int
 sys_chown(void)
 {
-  return -1;
+  char *path;
+  int uid;
+  struct inode *ip;
+  struct proc *curproc = myproc();
+
+  if (argstr(0, &path) < 0 || argint(1, &uid) < 0){
+    return -1;
+  }
+  if (uid < 0x0 || uid > 0xFFFF) {
+    return -1;
+  }
+
+  begin_op();
+  if ((ip = namei(path)) == 0) {
+    end_op();
+    return -1;
+  }
+  ilock(ip);
+  if (curproc->uid != 0 && curproc->uid != ip->owner) {
+    iunlockput(ip);
+    end_op();
+    return -1;
+  }
+  ip->owner = uid;
+  iupdate(ip);
+  iunlockput(ip);
+  end_op();
+  return 0;
 }
 
 int
 sys_chmod(void)
 {
-  return -1;
+  char *path;
+  int perm;
+  struct inode *ip;
+  struct proc *curproc = myproc();
+
+  if (argstr(0, &path) < 0 || argint(1, &perm) < 0){
+    return -1;
+  }
+  if (perm < 0b00 || perm > 0b11) {
+    return -1;
+  }
+
+  begin_op();
+  if ((ip = namei(path)) == 0) {
+    end_op();
+    return -1;
+  }
+  ilock(ip);
+  if (curproc->uid != 0 && curproc->uid != ip->owner) {
+    iunlockput(ip);
+    end_op();
+    return -1;
+  }
+  ip->perms = perm;
+  iupdate(ip);
+  iunlockput(ip);
+  end_op();
+  return 0;
 }
 
 int  
