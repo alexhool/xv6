@@ -14,7 +14,7 @@ void init_hook() {
   int fd, i;
   uint t;
   char salt[17];
-  char salted[6 + 17];
+  char salted[6 + 16];
   uchar hash[SHA256_SIZE_BYTES];
 
   if (does_user_exist("root") < 0) {
@@ -25,8 +25,8 @@ void init_hook() {
     if ((fd = open("/etc/passwd", O_CREATE | O_WRONLY)) < 0) {
       return;
     }
-    write(fd, "root\0", 5);   // username
-    write(fd, "0\n", 2);      // uid
+    write(fd, "root\0", 5);             // username\0
+    write(fd, "0\n", 2);                // uid\n
     close(fd);
 
     if ((fd = open("/etc/shadow", O_CREATE | O_WRONLY)) < 0) {
@@ -34,17 +34,17 @@ void init_hook() {
     }
     t = uptime();
     for (i = 0; i < 16; i++) {
-      salt[i] = (t % 94) + 33;   // ASCII 33 to 126
+      salt[i] = (t % 94) + 33;  // ASCII 33 to 126
       t = t * 17 + i;
     }
     salt[16] = '\0';
     strcpy(salted, "admin");
-    strcpy((salted + 6), salt);
-    sha256(salted, 6 + 17, hash);
-    write(fd, "root\0", 5);              // username
-    write(fd, salt, 17);                 // salt
-    write(fd, hash, SHA256_SIZE_BYTES);  // password
-    write(fd, "\n", 1);
+    strcpy(salted + strlen("admin"), salt);
+    sha256(salted, strlen("admin") + strlen(salt), hash);
+    write(fd, "root\0", 5);             // username\0
+    write(fd, salt, 17);                // salt\0
+    write(fd, hash, SHA256_SIZE_BYTES); // password
+    write(fd, "\n", 1);                 // \n
     close(fd);
   }
 }
@@ -56,8 +56,7 @@ void init_hook() {
  * @return 0 on success if user exists, -1 for failure otherwise
  */
 int does_user_exist(char *username) {
-  int fd, n, exists;
-  int i, j, k;
+  int fd, n, i, j;
   char buf[512];
   char name[MAX_INPUT_SIZE];
 
@@ -72,27 +71,16 @@ int does_user_exist(char *username) {
     i = 0;
     while (i < n) {
       j = 0;
-      // retrieve username
+      // read username
       while (i < n && buf[i] != '\0' && j < MAX_INPUT_SIZE - 1) {
         name[j++] = buf[i++];
       }
-
-      // buffer boundaries
-      if (i >= n || buf[i] != '\0') {
-        break;
-      }
-
+      if (i >= n || buf[i] != '\0') break;  // buffer boundaries
       name[j] = '\0';
-      while (i < n && buf[i++] != '\n'); // go to next entry
+      while (i < n && buf[i++] != '\n');  // go to next entry
 
-      exists = 1;
-      for (k = 0; name[k] != '\0' || username[k] != '\0'; k++) {
-        if (name[k] != username[k]) {
-          exists = 0;
-          break;
-        }
-      }
-      if (exists) {
+      // check username
+      if (strcmp(name, username) == 0) {
         close(fd);
         return 0;
       }
@@ -112,7 +100,87 @@ int does_user_exist(char *username) {
  * @return 0 on success, -1 for failure
  */
 int create_user(char *username, char *password) {
-  return -1;
+  int fd, n, uid, i, j;
+  int uidtemp = 0, numdigits = 0;
+  uint t;
+  int digits[5];
+  char buf[512];
+  char uidchars[6];
+  char salt[17];
+  char salted[MAX_INPUT_SIZE + 16];
+  uchar hash[SHA256_SIZE_BYTES];
+
+  if (does_user_exist(username) == 0) {
+    return -1;
+  }
+
+  if ((fd = open("/etc/passwd", O_RDWR)) < 0) {
+    return -1;
+  }
+  // find new uid
+  while ((n = read(fd, buf, sizeof(buf))) > 0) {
+    i = 0;
+    while (i < n) {
+      while (i < n && buf[i++] != '\0');  // skip username
+      if (i >= n) break;  // buffer boundaries
+
+      // read uid
+      j = 0;
+      uid = 0;
+      while (i < n && buf[i] != '\n' && j < sizeof(uidchars) - 1) {
+        uidchars[j++] = buf[i++];
+      }
+      uidchars[j] = '\0';
+      uid = atoi(uidchars);
+      if (uid > uidtemp) {
+        uidtemp = uid;
+      }
+      while (i < n && buf[i++] != '\n');  // go to next entry
+    }
+  }
+  uid = uidtemp + 1;
+  if (uid <= 0x0 || uid > 0xFFFF) {
+    close(fd);
+    return -1;
+  }
+  // back to string
+  i = 0;
+  uidtemp = uid;
+  if (uidtemp == 0) {
+    uidchars[i++] = '0';
+  } else {
+    while (uidtemp > 0) {
+      digits[numdigits++] = uidtemp % 10;
+      uidtemp /= 10;
+    }
+    for (j = numdigits - 1; j >= 0; j--) {
+      uidchars[i++] = digits[j] + '0';
+    }
+  }
+  uidchars[i++] = '\n';
+  write(fd, username, strlen(username) + 1);  // username\0
+  write(fd, uidchars, i);                     // uid\n
+  close(fd);
+
+  if ((fd = open("/etc/shadow", O_RDWR)) < 0) {
+    return -1;
+  }
+  while ((n = read(fd, buf, sizeof(buf))) > 0); // go to end
+  t = uptime();
+  for (i = 0; i < 16; i++) {
+    salt[i] = (t % 94) + 33;  // ASCII 33 to 126
+    t = t * 17 + i;
+  }
+  salt[16] = '\0';
+  strcpy(salted, password);
+  strcpy(salted + strlen(password), salt);
+  sha256(salted, strlen(password) + strlen(salt), hash);
+  write(fd, username, strlen(username) + 1);  // username\0
+  write(fd, salt, 17);                        // salt\0
+  write(fd, hash, SHA256_SIZE_BYTES);         // password
+  write(fd, "\n", 1);                         // \n
+  close(fd);
+  return 0;
 }
 
 /**
