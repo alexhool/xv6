@@ -231,8 +231,8 @@ iupdate(struct inode *ip)
   dip->minor = ip->minor;
   dip->nlink = ip->nlink;
   dip->size = ip->size;
-  dip->owner = ip->owner;
-  dip->perms = ip->perms;
+  dip->owner = ip->owner;   // write owner to disk
+  dip->perms = ip->perms;   // write perms to disk
   memmove(dip->addrs, ip->addrs, sizeof(ip->addrs));
   log_write(bp);
   brelse(bp);
@@ -306,6 +306,8 @@ ilock(struct inode *ip)
     ip->minor = dip->minor;
     ip->nlink = dip->nlink;
     ip->size = dip->size;
+    ip->owner = dip->owner;   // added lmao
+    ip->perms = dip->perms;   // added
     memmove(ip->addrs, dip->addrs, sizeof(ip->addrs));
     brelse(bp);
     ip->valid = 1;

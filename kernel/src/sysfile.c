@@ -137,11 +137,6 @@ sys_link(void)
     end_op();
     return -1;
   }
-  if (!checkperms(ip, myproc(), PROT_R)) {
-    iunlockput(ip);
-    end_op();
-    return -1;
-  }
 
   ip->nlink++;
   iupdate(ip);
@@ -260,6 +255,7 @@ create(char *path, short type, short major, short minor)
     return 0;
 
   ilock(dp);
+  // check if the parent dir is writable by the curr proc
   if (!checkperms(dp, myproc(), PROT_W)) {
     iunlockput(dp);
     return 0;
