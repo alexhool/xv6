@@ -15,8 +15,7 @@ main(void)
   // Write 8MB
   printf(1, "Creating 8MB File\n");
 
-  fd = open("largefile", O_CREATE | O_WRONLY);
-  if (fd < 0) {
+  if ((fd = open("largefile", O_CREATE | O_WRONLY)) < 0) {
     printf(1, "Error: Cannot create file\n");
     exit();
   }
@@ -41,8 +40,7 @@ main(void)
   // Read 8MB
   printf(1, "\nVerifying File\n");
 
-  fd = open("largefile", O_RDONLY);
-  if (fd < 0) {
+  if ((fd = open("largefile", O_RDONLY)) < 0) {
     printf(1, "Error: Cannot open file\n");
     exit();
   }

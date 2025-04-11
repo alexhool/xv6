@@ -37,4 +37,5 @@ set(user_SOURCES
   src/crypto/test/test_sha256.c
   src/crypto/test/test_aes256.c
   src/lfstest.c
+  src/permtest.c
   )
