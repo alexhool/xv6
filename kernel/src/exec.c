@@ -31,8 +31,7 @@ exec(char *path, char **argv)
   pgdir = 0;
 
   if (!checkperms(ip, curproc, 1)) {   // PROT_R
-    iunlockput(ip);
-    return -1;
+    goto bad;
   }
 
   // Check ELF header

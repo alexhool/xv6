@@ -330,6 +330,7 @@ sys_open(void)
   perm = ((omode & O_WRONLY) || (omode & O_RDWR)) ? PROT_W : PROT_R;
   if (!checkperms(ip, myproc(), perm)) {
     iunlockput(ip);
+    end_op();
     return -1;
   }
 
