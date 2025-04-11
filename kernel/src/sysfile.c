@@ -137,6 +137,11 @@ sys_link(void)
     end_op();
     return -1;
   }
+  if (!checkperms(ip, myproc(), PROT_R)) {
+    iunlockput(ip);
+    end_op();
+    return -1;
+  }
 
   ip->nlink++;
   iupdate(ip);
@@ -200,7 +205,9 @@ sys_unlink(void)
   }
 
   ilock(dp);
-
+  if (!checkperms(dp, myproc(), PROT_W)) {
+    goto bad;
+  }
   // Cannot unlink "." or "..".
   if(namecmp(name, ".") == 0 || namecmp(name, "..") == 0)
     goto bad;
@@ -247,7 +254,12 @@ create(char *path, short type, short major, short minor)
 
   if((dp = nameiparent(path, name)) == 0)
     return 0;
+
   ilock(dp);
+  if (!checkperms(dp, myproc(), PROT_W)) {
+    iunlockput(dp);
+    return 0;
+  }
 
   if((ip = dirlookup(dp, name, 0)) != 0){
     iunlockput(dp);
@@ -287,7 +299,7 @@ int
 sys_open(void)
 {
   char *path;
-  int fd, omode;
+  int fd, omode, perm;
   struct file *f;
   struct inode *ip;
 
@@ -313,6 +325,12 @@ sys_open(void)
       end_op();
       return -1;
     }
+  }
+
+  perm = ((omode & O_WRONLY) || (omode & O_RDWR)) ? PROT_W : PROT_R;
+  if (!checkperms(ip, myproc(), perm)) {
+    iunlockput(ip);
+    return -1;
   }
 
   if((f = filealloc()) == 0 || (fd = fdalloc(f)) < 0){
@@ -383,6 +401,11 @@ sys_chdir(void)
   }
   ilock(ip);
   if(ip->type != T_DIR){
+    iunlockput(ip);
+    end_op();
+    return -1;
+  }
+  if (!checkperms(ip, myproc(), PROT_R)) {
     iunlockput(ip);
     end_op();
     return -1;

@@ -30,6 +30,11 @@ exec(char *path, char **argv)
   ilock(ip);
   pgdir = 0;
 
+  if (!checkperms(ip, curproc, 1)) {   // PROT_R
+    iunlockput(ip);
+    return -1;
+  }
+
   // Check ELF header
   if(readi(ip, (char*)&elf, 0, sizeof(elf)) != sizeof(elf))
     goto bad;
