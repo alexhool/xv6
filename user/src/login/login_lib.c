@@ -193,5 +193,101 @@ int create_user(char *username, char *password) {
  * @return no return on success, -1 for failure
  */
 int login_user(char *username, char *password) {
+  int fd, n, i, j;
+  int uid = -1;
+  char buf[512];
+  char name[MAX_INPUT_SIZE];
+  char uidchars[6];
+  char salt[17];
+  char salted[MAX_INPUT_SIZE + 16];
+  uchar hash[SHA256_SIZE_BYTES];
+  uchar hashed[SHA256_SIZE_BYTES];
+  char *argv[] = { "sh", 0 };
+
+  if ((fd = open("/etc/passwd", O_RDONLY)) < 0) {
+    return -1;
+  }
+  while ((n = read(fd, buf, sizeof(buf))) > 0) {
+    i = 0;
+    while (i < n) {
+      // read username
+      j = 0;
+      while (i < n && buf[i] != '\0' && j < MAX_INPUT_SIZE - 1) {
+        name[j++] = buf[i++];
+      }
+      if (i >= n || buf[i] != '\0') break;  // buffer boundaries
+      name[j] = '\0';
+      i++;
+
+      // check username
+      if (strcmp(name, username) == 0) {
+        // read uid
+        j = 0;
+        while (i < n && buf[i] != '\n' && j < sizeof(uidchars) - 1) {
+          uidchars[j++] = buf[i++];
+        }
+        uidchars[j] = '\0';
+        uid = atoi(uidchars);
+        break;
+      }
+      while (i < n && buf[i++] != '\n');  // go to next entry
+    }
+  }
+  close(fd);
+  if (uid == -1) {
+    return -1;
+  }
+
+  if ((fd = open("/etc/shadow", O_RDONLY)) < 0) {
+    return -1;
+  }
+  while ((n = read(fd, buf, sizeof(buf))) > 0) {
+    i = 0;
+    while (i < n) {
+      // read username
+      j = 0;
+      while (i < n && buf[i] != '\0' && j < MAX_INPUT_SIZE - 1) {
+        name[j++] = buf[i++];
+      }
+      if (i >= n || buf[i] != '\0') break;  // buffer boundaries
+      name[j] = '\0';
+      i++;
+
+      // check username
+      if (strcmp(name, username) == 0) {
+        // read salt
+        if (i + 17 > n) break;
+        for (j = 0; j < 17; j++) {
+          salt[j] = buf[i + j];
+        }
+        i += 17;
+
+        // read hashed password
+        if (i + SHA256_SIZE_BYTES > n) break;
+        for (j = 0; j < SHA256_SIZE_BYTES; j++) {
+          hashed[j] = buf[i + j];
+        }
+
+        // check password
+        strcpy(salted, password);
+        strcpy(salted + strlen(password), salt);
+        sha256(salted, strlen(password) + strlen(salt), hash);
+        for (j = 0; j < SHA256_SIZE_BYTES; j++) {
+          if (hash[j] != hashed[j]) {
+            close(fd);
+            return -1;
+          }
+        }
+        close(fd);
+        if (setuid(uid) < 0) {
+          return -1;
+        }
+        exec("sh", argv);
+        return -1;
+      }
+      while (i < n && buf[i++] != '\n');  // go to next entry
+    }
+  }
+  close(fd);
   return -1;
 }
