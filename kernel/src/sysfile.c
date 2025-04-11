@@ -137,6 +137,11 @@ sys_link(void)
     end_op();
     return -1;
   }
+  if (!checkperms(ip, myproc(), PROT_R)) {
+    iunlockput(ip);
+    end_op();
+    return -1;
+  }
 
   ip->nlink++;
   iupdate(ip);
@@ -200,7 +205,9 @@ sys_unlink(void)
   }
 
   ilock(dp);
-
+  if (!checkperms(dp, myproc(), PROT_W)) {
+    goto bad;
+  }
   // Cannot unlink "." or "..".
   if(namecmp(name, ".") == 0 || namecmp(name, "..") == 0)
     goto bad;
@@ -247,7 +254,12 @@ create(char *path, short type, short major, short minor)
 
   if((dp = nameiparent(path, name)) == 0)
     return 0;
+
   ilock(dp);
+  if (!checkperms(dp, myproc(), PROT_W)) {
+    iunlockput(dp);
+    return 0;
+  }
 
   if((ip = dirlookup(dp, name, 0)) != 0){
     iunlockput(dp);
@@ -287,7 +299,7 @@ int
 sys_open(void)
 {
   char *path;
-  int fd, omode;
+  int fd, omode, perm;
   struct file *f;
   struct inode *ip;
 
@@ -313,6 +325,13 @@ sys_open(void)
       end_op();
       return -1;
     }
+  }
+
+  perm = ((omode & O_WRONLY) || (omode & O_RDWR)) ? PROT_W : PROT_R;
+  if (!checkperms(ip, myproc(), perm)) {
+    iunlockput(ip);
+    end_op();
+    return -1;
   }
 
   if((f = filealloc()) == 0 || (fd = fdalloc(f)) < 0){
@@ -387,6 +406,11 @@ sys_chdir(void)
     end_op();
     return -1;
   }
+  if (!checkperms(ip, myproc(), PROT_R)) {
+    iunlockput(ip);
+    end_op();
+    return -1;
+  }
   iunlock(ip);
   iput(curproc->cwd);
   end_op();
@@ -447,13 +471,67 @@ sys_pipe(void)
 int
 sys_chown(void)
 {
-  return -1;
+  char *path;
+  int uid;
+  struct inode *ip;
+  struct proc *curproc = myproc();
+
+  if (argstr(0, &path) < 0 || argint(1, &uid) < 0){
+    return -1;
+  }
+  if (uid < 0x0 || uid > 0xFFFF) {
+    return -1;
+  }
+
+  begin_op();
+  if ((ip = namei(path)) == 0) {
+    end_op();
+    return -1;
+  }
+  ilock(ip);
+  if (curproc->uid != 0 && curproc->uid != ip->owner) {
+    iunlockput(ip);
+    end_op();
+    return -1;
+  }
+  ip->owner = uid;
+  iupdate(ip);
+  iunlockput(ip);
+  end_op();
+  return 0;
 }
 
 int
 sys_chmod(void)
 {
-  return -1;
+  char *path;
+  int perm;
+  struct inode *ip;
+  struct proc *curproc = myproc();
+
+  if (argstr(0, &path) < 0 || argint(1, &perm) < 0){
+    return -1;
+  }
+  if (perm < 0b00 || perm > 0b11) {
+    return -1;
+  }
+
+  begin_op();
+  if ((ip = namei(path)) == 0) {
+    end_op();
+    return -1;
+  }
+  ilock(ip);
+  if (curproc->uid != 0 && curproc->uid != ip->owner) {
+    iunlockput(ip);
+    end_op();
+    return -1;
+  }
+  ip->perms = perm;
+  iupdate(ip);
+  iunlockput(ip);
+  end_op();
+  return 0;
 }
 
 int  

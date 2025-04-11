@@ -662,6 +662,10 @@ namex(char *path, int nameiparent, char *name)
       iunlockput(ip);
       return 0;
     }
+    if (!checkperms(ip, myproc(), PROT_R)) {
+      iunlockput(ip);
+      return 0;
+    }
     if(nameiparent && *path == '\0'){
       // Stop one level early.
       iunlock(ip);
@@ -692,4 +696,19 @@ struct inode*
 nameiparent(char *path, char *name)
 {
   return namex(path, 1, name);
+}
+
+int
+checkperms(struct inode *ip, struct proc *p, int perm)
+{
+  if (p->uid == 0 || p->uid == ip->owner) {
+    return 1;
+  }
+  if (perm == PROT_R && (ip->perms & PROT_R)) {
+    return 1;
+  }
+  if (perm == PROT_W && (ip->perms & PROT_W)) {
+    return 1;
+  }
+  return 0;
 }
