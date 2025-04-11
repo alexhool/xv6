@@ -150,6 +150,10 @@ sys_link(void)
   if((dp = nameiparent(new, name)) == 0)
     goto bad;
   ilock(dp);
+  if (!checkperms(dp, myproc(), PROT_W)) {
+    iunlockput(dp);
+    goto bad;
+  }
   if(dp->dev != ip->dev || dirlink(dp, name, ip->inum) < 0){
     iunlockput(dp);
     goto bad;
@@ -277,6 +281,8 @@ create(char *path, short type, short major, short minor)
   ip->major = major;
   ip->minor = minor;
   ip->nlink = 1;
+  ip->owner = myproc()->uid;
+  ip->perms = 0;
   iupdate(ip);
 
   if(type == T_DIR){  // Create . and .. entries.
