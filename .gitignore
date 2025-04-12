@@ -1,6 +1,6 @@
 *~
 .gdbinit
 .DS_Store
-.vscode
+.vscode/
 build/
 __pycache__/
